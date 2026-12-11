@@ -7,7 +7,7 @@ import ru.rustore.sdk.appupdate.manager.factory.RuStoreAppUpdateManagerFactory
 import ru.rustore.sdk.appupdate.model.AppUpdateOptions
 import ru.rustore.sdk.appupdate.model.AppUpdateType
 import ru.rustore.sdk.appupdate.model.UpdateAvailability
-import ru.rustore.sdk.installreferrer.RuStoreInstallReferrerClient
+import ru.rustore.sdk.install.referrer.InstallReferrerClient
 import ru.rustore.sdk.review.RuStoreReviewManagerFactory
 
 /**
@@ -59,7 +59,7 @@ object StoreBridgeHandler {
 
                     "getInstallReferrer" -> {
                         try {
-                            val client = RuStoreInstallReferrerClient.create(activity.applicationContext)
+                            val client = InstallReferrerClient(activity.applicationContext)
                             client.getInstallReferrer()
                                 .addOnSuccessListener { ref ->
                                     result.success(ref?.referrerId)
