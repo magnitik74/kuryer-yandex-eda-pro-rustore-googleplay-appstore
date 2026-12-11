@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../../services/locale_service.dart';
-import '../../services/registration_helper.dart';
-import '../../theme/app_theme.dart';
+import '../services/locale_service.dart';
+import '../services/registration_helper.dart';
+import '../theme/app_theme.dart';
 
 class IncomeCalculatorTab extends StatefulWidget {
   final VoidCallback? onOpenProfile;
@@ -221,6 +221,29 @@ class _IncomeCalculatorTabState extends State<IncomeCalculatorTab> with SingleTi
 
     return Scaffold(
       backgroundColor: AppColors.bgWarm,
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFEAE9E2))),
+        ),
+        child: ElevatedButton(
+          onPressed: () => RegistrationHelper.startRegistration(
+            context,
+            targetCountry: _locale.workCountry,
+            skipCountrySheet: true,
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.brandPrimary,
+            foregroundColor: Colors.black,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          child: const Text('Стать курьером · Анкета 2 мин →'),
+        ),
+      ),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -459,9 +482,9 @@ class _IncomeCalculatorTabState extends State<IncomeCalculatorTab> with SingleTi
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header (lowercase, clean)
+                    // Header (Yandex-compliant wording, no 'зафиксированный')
                     Text(
-                      'зафиксированный доход в месяц',
+                      'расчётный доход за 30 дней',
                       style: AppTypography.cardSubtitle.copyWith(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,

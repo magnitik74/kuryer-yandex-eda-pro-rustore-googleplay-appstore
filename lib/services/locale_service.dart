@@ -18,6 +18,12 @@ class LocaleService extends ChangeNotifier {
   bool _hasRegisteredCabinet = false;
   bool _isInitialized = false;
   int _curatorStage = 1; // 1: Анкета, 2: Мой налог, 3: ЦД, 4: Слот, 5: Бонус
+  String _leadWebViewStage = 'not_started'; // not_started, phone_started, personal_data, courier_type, download_qr
+  int _regCompletedAtMs = 0;
+  String _selectedCity = '';
+  String _citizenshipGroup = 'rf'; // rf, eaeu, patent, student
+  int _conductorDoneMask = 0; // bitmask of steps 1..5
+  int _totalOrders = 0;
 
   String get currentLang => _currentLang;
   String get workCountry => _workCountry;
@@ -29,6 +35,28 @@ class LocaleService extends ChangeNotifier {
   bool get hasRegisteredCabinet => _hasRegisteredCabinet;
   bool get isInitialized => _isInitialized;
   int get curatorStage => _curatorStage;
+  String get leadWebViewStage => _leadWebViewStage;
+  int get regCompletedAtMs => _regCompletedAtMs;
+  String get selectedCity => _selectedCity;
+  String get citizenshipGroup => _citizenshipGroup;
+  int get conductorDoneMask => _conductorDoneMask;
+  int get totalOrders => _totalOrders;
+
+  bool get isPostRegistration =>
+      _leadWebViewStage == 'personal_data' ||
+      _leadWebViewStage == 'courier_type' ||
+      _leadWebViewStage == 'download_qr' ||
+      _regCompletedAtMs > 0;
+
+  int get daysRemainingInWindow {
+    if (_regCompletedAtMs <= 0) return 20;
+    final elapsedDays =
+        ((DateTime.now().millisecondsSinceEpoch - _regCompletedAtMs) / (1000 * 60 * 60 * 24)).floor();
+    final left = 20 - elapsedDays;
+    return left < 0 ? 0 : (left > 20 ? 20 : left);
+  }
+
+  bool isConductorStepDone(int step) => (_conductorDoneMask & (1 << step)) != 0;
 
   String tr(String key) => AppStrings.get(key, _currentLang);
 
@@ -44,7 +72,7 @@ class LocaleService extends ChangeNotifier {
     } else {
       // Auto-detect from system locale
       final systemLocale = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-      if (['ru', 'uz', 'kg', 'kz'].contains(systemLocale)) {
+      if (['ru', 'uz', 'kg', 'kz', 'tg'].contains(systemLocale)) {
         _currentLang = systemLocale;
       } else {
         _currentLang = 'ru';
@@ -61,6 +89,12 @@ class LocaleService extends ChangeNotifier {
     _hasRegisteredCabinet = prefs.getBool('cabinet_registered') ?? false;
 
     _curatorStage = prefs.getInt('curator_stage') ?? prefs.getInt('roadmap_step') ?? 1;
+    _leadWebViewStage = prefs.getString('lead_webview_stage') ?? 'not_started';
+    _regCompletedAtMs = prefs.getInt('reg_completed_at_ms') ?? 0;
+    _selectedCity = prefs.getString('selected_city') ?? '';
+    _citizenshipGroup = prefs.getString('citizenship_group') ?? 'rf';
+    _conductorDoneMask = prefs.getInt('conductor_done_mask') ?? 0;
+    _totalOrders = prefs.getInt('diary_total_orders') ?? 0;
 
     // If username and phone exist, cabinet is considered registered
     if (_userName.isNotEmpty && _userPhone.isNotEmpty) {
@@ -210,6 +244,49 @@ class LocaleService extends ChangeNotifier {
     _phoneDialCode = '+7';
     _hasRegisteredCabinet = false;
 
+    notifyListeners();
+  }
+
+  Future<void> setLeadWebViewStage(String stage) async {
+    _leadWebViewStage = stage;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('lead_webview_stage', stage);
+    if ((stage == 'personal_data' || stage == 'courier_type' || stage == 'download_qr') &&
+        _regCompletedAtMs == 0) {
+      _regCompletedAtMs = DateTime.now().millisecondsSinceEpoch;
+      await prefs.setInt('reg_completed_at_ms', _regCompletedAtMs);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setConductorContext({String? city, String? citizenshipGroup}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (city != null) {
+      _selectedCity = city;
+      await prefs.setString('selected_city', city);
+    }
+    if (citizenshipGroup != null) {
+      _citizenshipGroup = citizenshipGroup;
+      await prefs.setString('citizenship_group', citizenshipGroup);
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggleConductorStep(int step, bool done) async {
+    if (done) {
+      _conductorDoneMask |= (1 << step);
+    } else {
+      _conductorDoneMask &= ~(1 << step);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('conductor_done_mask', _conductorDoneMask);
+    notifyListeners();
+  }
+
+  Future<void> addDiaryOrders(int delta) async {
+    _totalOrders = (_totalOrders + delta).clamp(0, 5000);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('diary_total_orders', _totalOrders);
     notifyListeners();
   }
 

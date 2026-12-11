@@ -50,4 +50,6 @@ app.*.map.json
 *deliveryKey*
 key.properties
 release_builds/
+releases/
+/android/build/
 

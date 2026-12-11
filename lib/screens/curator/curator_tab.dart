@@ -1,21 +1,29 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/curator_ai_service.dart';
 import '../../services/locale_service.dart';
 import '../../services/registration_helper.dart';
-import '../../services/rating_service.dart';
-import '../../services/local_push_service.dart';
+import '../../services/telemetry_service.dart';
+import '../../store/store_bridge.dart';
 import '../../theme/app_theme.dart';
 
 class CuratorTab extends StatefulWidget {
   final VoidCallback? onOpenProfile;
+  final String? stepContext;
+  final String? initialQuestion;
   final String? initialCourierFormat;
+  final void Function(String actionType)? onActionRequested;
 
   const CuratorTab({
     super.key,
     this.onOpenProfile,
+    this.stepContext,
+    this.initialQuestion,
     this.initialCourierFormat,
+    this.onActionRequested,
   });
 
   @override
@@ -23,72 +31,88 @@ class CuratorTab extends StatefulWidget {
 }
 
 class _CuratorTabState extends State<CuratorTab> {
+  static const String _historyPrefKey = 'curator_chat_history_v2';
+
   final LocaleService _locale = LocaleService();
-  final CuratorAiService _ai = CuratorAiService();
-  final TextEditingController _textController = TextEditingController();
+  final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   final List<CuratorMessage> _messages = [];
   bool _isTyping = false;
+  String? _lastAutoSentKey;
 
   @override
   void initState() {
     super.initState();
-    _locale.addListener(_onLocaleChanged);
-    _initChat();
+    _loadHistory();
+  }
+
+  @override
+  void didUpdateWidget(covariant CuratorTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final key = '${widget.stepContext ?? ''}|${widget.initialQuestion ?? ''}';
+    if (widget.initialQuestion != null &&
+        widget.initialQuestion!.isNotEmpty &&
+        key != _lastAutoSentKey) {
+      _lastAutoSentKey = key;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _sendMessage(widget.initialQuestion!, stepContextOverride: widget.stepContext);
+      });
+    }
   }
 
   @override
   void dispose() {
-    _locale.removeListener(_onLocaleChanged);
-    _textController.dispose();
+    _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _onLocaleChanged() {
-    if (mounted) setState(() {});
-  }
+  Future<void> _loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        _messages.addAll(
+          decoded.map((e) => CuratorMessage.fromJson(Map<String, dynamic>.from(e as Map))),
+        );
+      }
+    } catch (_) {}
 
-  void _initChat() {
-    if (widget.initialCourierFormat != null) {
-      _initFormatGreeting(widget.initialCourierFormat!);
-    } else {
+    if (_messages.isEmpty) {
+      final isPostReg = _locale.isPostRegistration;
       _messages.add(
         CuratorMessage(
-          text: _locale.tr('assistantGreeting'),
+          text: isPostReg
+              ? 'Привет! Вижу, ты уже на этапе запуска. Подскажу по установке приложения, «Моему налогу», фотоконтролю паспорта, КЦ/ПВЗ и выходу на первые 5–100 доставок!'
+              : 'Привет! Я онлайн-наставник. Подскажу, как быстро пройти анкету за 2 минуты, какие нужны документы и сколько можно зарабатывать в твоём городе.',
           isUser: false,
           isActionCard: true,
-          actionType: 'register',
+          actionType: isPostReg ? 'open_conductor' : 'register',
+          actionLabel: isPostReg ? 'Открыть 5 шагов запуска →' : 'Открыть анкету (2 мин) →',
         ),
       );
     }
+
+    if (mounted) setState(() {});
+
+    if (widget.initialQuestion != null && widget.initialQuestion!.isNotEmpty) {
+      _lastAutoSentKey = '${widget.stepContext ?? ''}|${widget.initialQuestion ?? ''}';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _sendMessage(widget.initialQuestion!, stepContextOverride: widget.stepContext);
+      });
+    } else {
+      _scrollToBottom();
+    }
   }
 
-  void _initFormatGreeting(String format) {
-    final userName = _locale.userName.isNotEmpty ? _locale.userName : 'друг';
-    String introMessage = '';
-    switch (format) {
-      case 'auto':
-        introMessage = 'Привет, $userName! 👋 Рад помочь с оформлением на авто.\n\nЭто самый доходный вариант доставки. Подскажи, у тебя свой автомобиль или нужна аренда со скидкой партнёра?';
-        break;
-      case 'moto':
-        introMessage = 'Привет, $userName! 👋 Отличный выбор. На мото или мопеде нет пробок, а заказы доставляются быстрее.\n\nЕсть ли у тебя водительские права категории М или А?';
-        break;
-      case 'bike':
-        introMessage = 'Привет, $userName! 👋 Велокурьер — это спорт и быстрый доход в 2 раза выше пешего.\n\nУ тебя свой велосипед или интересует аренда электровелосипеда?';
-        break;
-      default:
-        introMessage = 'Привет, $userName! 👋 Пеший формат — самый простой и быстрый старт без расходов на транспорт.\n\nВ каком районе города тебе удобнее доставлять заказы?';
-        break;
-    }
-
-    _messages.add(
-      CuratorMessage(
-        text: introMessage,
-        isUser: false,
-      ),
-    );
+  Future<void> _saveHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final tail = _messages.length > 30 ? _messages.sublist(_messages.length - 30) : _messages;
+      await prefs.setString(_historyPrefKey, jsonEncode(tail.map((m) => m.toJson()).toList()));
+    } catch (_) {}
   }
 
   void _scrollToBottom() {
@@ -96,240 +120,128 @@ class _CuratorTabState extends State<CuratorTab> {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
     });
   }
 
-  Future<void> _handleUserMessage(String text) async {
-    final query = text.trim();
-    if (query.isEmpty) return;
+  Future<void> _sendMessage(String text, {String? stepContextOverride}) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || _isTyping) return;
 
+    _inputController.clear();
     HapticFeedback.lightImpact();
-    _textController.clear();
+
+    final historyPayload = _messages
+        .where((m) => m.text.trim().isNotEmpty)
+        .toList()
+        .reversed
+        .take(8)
+        .toList()
+        .reversed
+        .map((m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text})
+        .toList();
 
     setState(() {
-      _messages.add(CuratorMessage(text: query, isUser: true));
+      _messages.add(CuratorMessage(text: trimmed, isUser: true));
       _isTyping = true;
     });
     _scrollToBottom();
+    await _saveHistory();
 
-    await Future.delayed(const Duration(milliseconds: 350));
+    TelemetryService().trackEvent('chat_message_sent', {
+      'step_context': stepContextOverride ?? widget.stepContext ?? 'none',
+    });
 
-    final history = _messages
-        .take(_messages.length - 1)
-        .map((m) => {
-              'role': m.isUser ? 'user' : 'assistant',
-              'content': m.text,
-            })
-        .toList();
-
-    final response = await _ai.ask(
-      query,
-      history: history,
+    final reply = await CuratorAiService().ask(
+      trimmed,
+      history: historyPayload,
+      stepContext: stepContextOverride ?? widget.stepContext,
       lang: _locale.currentLang,
       country: _locale.workCountry,
     );
 
     if (!mounted) return;
-
     setState(() {
       _isTyping = false;
       _messages.add(
         CuratorMessage(
-          text: response.text,
+          text: reply.text,
           isUser: false,
-          isActionCard: response.showActionCard,
-          actionType: response.actionType,
+          isActionCard: reply.showActionCard,
+          actionType: reply.actionType,
+          actionLabel: reply.actionLabel,
         ),
       );
     });
-
     _scrollToBottom();
+    await _saveHistory();
   }
 
-  Future<void> _handleChipSelected(String chipText) async {
-    if (chipText == _locale.tr('chipFastReg') || chipText.contains('Сразу к анкете')) {
-      HapticFeedback.mediumImpact();
-      RegistrationHelper.startRegistration(context);
+  void _handleActionTap(String? actionType) {
+    HapticFeedback.mediumImpact();
+    TelemetryService().trackEvent('chat_action_clicked', {'action': actionType ?? 'register'});
+    if (actionType == null || actionType == 'register') {
+      RegistrationHelper.startRegistration(
+        context,
+        targetCountry: _locale.workCountry,
+        skipCountrySheet: true,
+      );
       return;
     }
-
-    if (chipText == _locale.tr('chipThanksHelper')) {
-      HapticFeedback.lightImpact();
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(
-          text: 'Всегда рад помочь! 👍 Если появятся любые вопросы по заказам, слотам или приложению Яндекс Про — пиши сюда в любое время, я на связи 24/7. Удачных смен!',
-          isUser: false,
-        ));
-      });
-      _scrollToBottom();
-      RatingService().checkAndPromptRating(context, triggerSource: 'curator_thanks');
+    if (actionType == 'open_yandex_pro') {
+      StoreBridge().openTargetDeliveryApp();
       return;
     }
-
-    if (chipText == _locale.tr('chipStage1Done')) {
-      HapticFeedback.mediumImpact();
-      await _locale.setCuratorStage(2);
-      await LocalPushService().scheduleStagePushes(2);
-      final isCIS = _locale.workCountry != 'ru';
-      final stage1Text = isCIS
-          ? (_locale.currentLang == 'uz'
-              ? 'Ajoyib! 🎉 Hamkorlik anketasi yuborildi. Operator ma’lumotlarni tekshirish uchun tez orada qo‘ng‘iroq qiladi.\n\nKeyingi qadam — qo‘ng‘iroqni kutish va ma’lumotlarni tasdiqlash. «📞 Operator qo‘ng‘irog‘i» tugmasini bosib qo‘llanmani ko‘rishingiz mumkin!'
-              : 'Отлично! 🎉 Анкета партнёра отправлена. Оператор контакт-центра позвонит для подтверждения данных.\n\nСледующий шаг — ответить на звонок оператора. После подтверждения вы сможете получить термокороб и форму!')
-          : 'Отлично! 🎉 Анкета партнёра отправлена. Оператор перезвонит в течение 15 минут для подтверждения.\n\nСледующий шаг — связка со статусом самозанятого в приложении «Мой налог». Нажми на кнопку «📲 Связка с Мой налог» ниже для быстрой шпаргалки!';
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(
-          text: stage1Text,
-          isUser: false,
-        ));
-      });
-      _scrollToBottom();
-      if (!mounted) return;
-      RatingService().checkAndPromptRating(context, triggerSource: 'curator_stage1');
-      return;
+    if (widget.onActionRequested != null) {
+      widget.onActionRequested!(actionType);
     }
+  }
 
-    if (chipText == _locale.tr('chipStage2Done') || chipText == _locale.tr('cisChipStage2Done')) {
-      HapticFeedback.mediumImpact();
-      await _locale.setCuratorStage(3);
-      await LocalPushService().scheduleStagePushes(3);
-      final isCIS = _locale.workCountry != 'ru';
-      final stage2Text = isCIS
-          ? (_locale.currentLang == 'uz'
-              ? 'Ajoyib! Ma’lumotlar tasdiqlandi ✅\n\nEndi bepul termosumka va formani olish qoldi! Garov puli olinmaydi. Manzillarni «Yo‘lim» bo‘limida ko‘rishingiz mumkin.'
-              : 'Супер! Данные успешно подтверждены ✅\n\nТеперь осталось забрать фирменный термокороб и форму. Это бесплатно и без залога! Адрес курьерского центра указан в разделе «Мой путь».')
-          : 'Супер! Статус самозанятого подтверждён ✅\n\nТеперь осталось забрать фирменный термокороб и форму. Это бесплатно и без залога! Адреса центров выдачи указаны в разделе «Мой путь», либо нажми кнопку «🎒 Где забрать короб (ЦД)?» ниже.';
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(
-          text: stage2Text,
-          isUser: false,
-        ));
-      });
-      _scrollToBottom();
-      return;
+  List<String> get _quickChips {
+    if (_locale.isPostRegistration) {
+      return [
+        if (_locale.workCountry == 'ru') 'Как привязать Мой налог?',
+        'Как пройти фотоконтроль паспорта?',
+        'Где получить термокороб (КЦ или ПВЗ)?',
+        'Как сделать первые 5 заказов?',
+      ];
     }
-
-    if (chipText == _locale.tr('chipOperatorCall')) {
-      HapticFeedback.selectionClick();
-      final isUz = _locale.currentLang == 'uz';
-      final answer = isUz
-          ? '📞 Operator qo‘ng‘irog‘i haqida:\n\n1. Aloqa markazi operatori bir necha soat ichida qo‘ng‘iroq qiladi.\n2. Telefoningiz yoqilgan bo‘lishiga ishonch hosil qiling.\n3. Operator ma’lumotlaringizni tekshiradi va termosumka olish uchun kuryerlik markazi manzilini aytadi.\n\nAgar qo‘ng‘iroqqa javob bergan bo‘lsangiz, «Qo‘ng‘iroqqa javob berdim ✅» tugmasini bosing!'
-          : '📞 О звонке оператора:\n\n1. Оператор контакт-центра позвонит в течение нескольких часов после отправки анкеты.\n2. Держите телефон под рукой и включённым.\n3. Оператор проверит город, формат доставки и назовёт адрес для получения термокороба без залога.\n\nЕсли вам уже позвонили, нажмите «На звонок ответил ✅»!';
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(text: answer, isUser: false));
-      });
-      _scrollToBottom();
-      return;
-    }
-
-    if (chipText == _locale.tr('chipStage3Done')) {
-      HapticFeedback.mediumImpact();
-      await _locale.setCuratorStage(4);
-      await LocalPushService().scheduleStagePushes(4);
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(
-          text: 'Поздравляю с получением экипировки! 🎒\n\nТы полностью готов к первому выходу на линию. Обязательно проверь наш чек-лист перед сменой в разделе «Мой путь» и выходи на первый короткий слот возле дома!',
-          isUser: false,
-        ));
-      });
-      _scrollToBottom();
-      return;
-    }
-
-    if (chipText == _locale.tr('chipStage4Done')) {
-      HapticFeedback.mediumImpact();
-      await _locale.setCuratorStage(5);
-      await LocalPushService().scheduleStagePushes(5);
-      setState(() {
-        _messages.add(CuratorMessage(text: chipText, isUser: true));
-        _messages.add(CuratorMessage(
-          text: 'Ура, первый слот успешно завершён! 🔥\n\nВыполни 5 доставок, чтобы закрепить статус партнёра и забрать максимальный приветственный бонус новичка!',
-          isUser: false,
-        ));
-      });
-      _scrollToBottom();
-      return;
-    }
-
-    _handleUserMessage(chipText);
+    return [
+      'Какие документы нужны?',
+      'Не приходит СМС или ошибка VPN',
+      'Сколько можно зарабатывать?',
+      'Можно с 16 лет или на велике?',
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bgSecondary,
+      backgroundColor: AppColors.bgWarm,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
         elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        titleSpacing: 16,
-        title: Row(
+        title: const Column(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.brandPrimary.withValues(alpha: 0.35),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                PhosphorIcons.chatTeardropDots,
-                color: AppColors.textPrimary,
-                size: 20,
-              ),
+            Text(
+              'Наставник PRO',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _locale.tr('assistant'),
-                  style: AppTypography.headingS,
-                ),
-                Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: AppColors.feedbackSuccess,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'онлайн 24/7',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+            Text(
+              'Помощь по всем шагам запуска',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
             ),
           ],
         ),
         actions: [
           if (widget.onOpenProfile != null)
             IconButton(
-              icon: const Icon(
-                PhosphorIcons.userCircle,
-                color: AppColors.textPrimary,
-                size: 26,
-              ),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                widget.onOpenProfile!();
-              },
+              icon: const Icon(PhosphorIconsRegular.user),
+              onPressed: widget.onOpenProfile,
             ),
         ],
       ),
@@ -338,414 +250,125 @@ class _CuratorTabState extends State<CuratorTab> {
           Expanded(
             child: ListView.builder(
               controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               itemCount: _messages.length + (_isTyping ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (index == _messages.length && _isTyping) {
-                  return _buildTypingIndicator();
+              itemBuilder: (context, idx) {
+                if (_isTyping && idx == _messages.length) {
+                  return const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Наставник печатает...',
+                        style: TextStyle(fontSize: 13, color: AppColors.textTertiary),
+                      ),
+                    ),
+                  );
                 }
-                final msg = _messages[index];
-                return _buildMessageItem(msg);
+                final msg = _messages[idx];
+                return _buildBubble(msg);
               },
             ),
           ),
-          _buildQuickChips(),
-          _buildStickyCtaBar(),
-          _buildInputBar(),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: _quickChips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final chip = _quickChips[i];
+                return ActionChip(
+                  label: Text(chip, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: Color(0xFFE7E6DF)),
+                  onPressed: () => _sendMessage(chip),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 8, 10, 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Color(0xFFEAE9E2))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _inputController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: _sendMessage,
+                    decoration: InputDecoration(
+                      hintText: 'Задайте любой вопрос...',
+                      filled: true,
+                      fillColor: const Color(0xFFF6F5EF),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: () => _sendMessage(_inputController.text),
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.brandPrimary,
+                    foregroundColor: Colors.black,
+                  ),
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildMessageItem(CuratorMessage msg) {
-    if (msg.isActionCard) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildBubble(msg.text, isUser: false),
-          const SizedBox(height: 8),
-          _buildRichActionCard(),
-          const SizedBox(height: 12),
-        ],
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _buildBubble(msg.text, isUser: msg.isUser),
-    );
-  }
-
-  Widget _buildBubble(String text, {required bool isUser}) {
+  Widget _buildBubble(CuratorMessage msg) {
+    final isUser = msg.isUser;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.82,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
         decoration: BoxDecoration(
           color: isUser ? AppColors.brandPrimary : Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(20),
-            topRight: const Radius.circular(20),
-            bottomLeft: Radius.circular(isUser ? 20 : 4),
-            bottomRight: Radius.circular(isUser ? 4 : 20),
-          ),
-          boxShadow: AppShadows.xs,
+          borderRadius: BorderRadius.circular(18),
+          border: isUser ? null : Border.all(color: const Color(0xFFEAE9E2)),
         ),
-        child: Text(
-          text,
-          style: AppTypography.bodyL.copyWith(
-            color: isUser ? AppColors.textOnPrimary : AppColors.textPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRichActionCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: AppRadius.r20,
-        boxShadow: AppShadows.s,
-        border: Border.all(color: AppColors.brandPrimary, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.brandPrimary,
-                  borderRadius: AppRadius.r8,
-                ),
-                child: const Icon(PhosphorIcons.rocketLaunch, size: 18, color: AppColors.textPrimary),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _locale.tr('regCardTitle'),
-                  style: AppTypography.headingS,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              msg.text,
+              style: const TextStyle(fontSize: 14, height: 1.42, color: AppColors.textPrimary),
+            ),
+            if (!isUser && msg.isActionCard) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => _handleActionTap(msg.actionType),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.brandPrimary,
+                    foregroundColor: Colors.black,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                  child: Text(msg.actionLabel ?? 'Продолжить →'),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-          _buildPerkRow(_locale.tr('regCardPerk1')),
-          const SizedBox(height: 6),
-          _buildPerkRow(_locale.tr('regCardPerk2')),
-          const SizedBox(height: 6),
-          _buildPerkRow(_locale.tr('regCardPerk3')),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                RegistrationHelper.startRegistration(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandPrimary,
-                foregroundColor: AppColors.textOnPrimary,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.rPill,
-                ),
-              ),
-              child: Text(
-                _locale.tr('regCardBtn'),
-                style: AppTypography.button,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPerkRow(String text) {
-    return Row(
-      children: [
-        const Icon(Icons.check_circle, size: 16, color: AppColors.feedbackSuccess),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: AppTypography.bodyS.copyWith(color: AppColors.textPrimary),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStickyCtaBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-      child: SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton(
-          onPressed: () {
-            HapticFeedback.mediumImpact();
-            RegistrationHelper.startRegistration(context);
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.brandPrimary,
-            foregroundColor: AppColors.textDarkWarm,
-            elevation: 0,
-            shadowColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppRadius.rPill,
-            ),
-          ),
-          child: Text(
-            _locale.tr('becomeCourier'),
-            style: AppTypography.button.copyWith(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-              color: AppColors.textDarkWarm,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickChips() {
-    final stage = _locale.curatorStage;
-    final List<String> chips = [];
-
-    // 0. Квалификация по транспорту / формату (для первых сообщений)
-    if (_messages.length <= 4 && stage <= 1) {
-      final format = widget.initialCourierFormat ?? _locale.courierType;
-      switch (format) {
-        case 'auto':
-          chips.add('Своё авто');
-          chips.add('Нужна аренда');
-          break;
-        case 'moto':
-          chips.add('Свой скутер / мот');
-          chips.add('Нужна аренда');
-          break;
-        case 'bike':
-          chips.add('Свой велосипед');
-          chips.add('Нужна аренда');
-          break;
-        default:
-          chips.add('Чисто пешком');
-          chips.add('На самокате');
-          break;
-      }
-    }
-
-    // 1. Стадийный чип самоотчёта (на первом месте)
-    if (stage == 1) {
-      chips.add(_locale.tr('chipStage1Done'));
-    } else if (stage == 2) {
-      chips.add(_locale.tr('chipStage2Done'));
-    } else if (stage == 3) {
-      chips.add(_locale.tr('chipStage3Done'));
-    } else if (stage == 4) {
-      chips.add(_locale.tr('chipStage4Done'));
-    }
-
-    // 2. Чип восторга и оценки (доступен после 2 сообщений или при решении вопроса)
-    if (_messages.length >= 2) {
-      chips.add(_locale.tr('chipThanksHelper'));
-    }
-
-    // 3. Быстрые чипы воронки доведения до ЦД
-    if (_locale.workCountry == 'ru') {
-      chips.add(_locale.tr('chipMoyNalog'));
-    } else {
-      chips.add(_locale.tr('chipOperatorCall'));
-    }
-    chips.add(_locale.tr('chipWhereIsCD'));
-    chips.add(_locale.tr('chipFirstOrderGuide'));
-
-    // 4. Базовые темы
-    chips.add(_locale.tr('chipDocs'));
-    chips.add(_locale.tr('chipError'));
-    chips.add(_locale.tr('chipAge'));
-    chips.add(_locale.tr('chipFines'));
-
-    return Container(
-      height: 36,
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final chip = chips[index];
-          final isStageDone = chip == _locale.tr('chipStage1Done') ||
-              chip == _locale.tr('chipStage2Done') ||
-              chip == _locale.tr('chipStage3Done') ||
-              chip == _locale.tr('chipStage4Done') ||
-              chip == _locale.tr('cisChipStage2Done');
-          final isThanks = chip == _locale.tr('chipThanksHelper');
-
-          final Color bgColor = isStageDone
-              ? const Color(0xFFE8F5E9)
-              : isThanks
-                  ? const Color(0xFFF3E5F5)
-                  : Colors.white;
-
-          final Color borderColor = isStageDone
-              ? const Color(0xFFA5D6A7)
-              : isThanks
-                  ? const Color(0xFFCE93D8)
-                  : const Color(0xFFE5E2DA);
-
-          final Color textColor = isStageDone
-              ? const Color(0xFF2E7D32)
-              : AppColors.textPrimary;
-
-          final FontWeight weight = isStageDone || isThanks
-              ? FontWeight.w700
-              : FontWeight.w600;
-
-          return GestureDetector(
-            onTap: () => _handleChipSelected(chip),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: AppRadius.rPill,
-                boxShadow: AppShadows.xs,
-                border: Border.all(color: borderColor, width: 1.2),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                chip,
-                style: TextStyle(
-                  fontFamily: 'MontFamily',
-                  fontSize: 12.5,
-                  fontWeight: weight,
-                  color: textColor,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildInputBar() {
-    return Container(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 8,
-        top: 8,
-        bottom: 8 + MediaQuery.of(context).padding.bottom,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: AppShadows.top,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceInput,
-                borderRadius: AppRadius.rPill,
-              ),
-              child: TextField(
-                controller: _textController,
-                textInputAction: TextInputAction.send,
-                onSubmitted: _handleUserMessage,
-                style: AppTypography.bodyL,
-                decoration: InputDecoration(
-                  hintText: _locale.tr('inputHint'),
-                  hintStyle: const TextStyle(
-                    fontFamily: 'MontFamily',
-                    fontSize: 14,
-                    color: AppColors.textTertiary,
-                  ),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              color: AppColors.brandPrimary,
-              shape: BoxShape.circle,
-            ),
-            child: IconButton(
-              icon: const Icon(
-                PhosphorIcons.paperPlaneTilt,
-                color: AppColors.textPrimary,
-                size: 20,
-              ),
-              onPressed: () => _handleUserMessage(_textController.text),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTypingIndicator() {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: AppShadows.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                color: AppColors.brandPrimary,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: AppColors.brandPrimary.withValues(alpha: 0.6),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: AppColors.brandPrimary.withValues(alpha: 0.3),
-                shape: BoxShape.circle,
-              ),
-            ),
           ],
         ),
       ),

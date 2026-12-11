@@ -1,7 +1,7 @@
 name: fast_courier_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 4.1.1+91
+version: 5.0.0+92
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -17,9 +17,9 @@ dependencies:
   firebase_analytics: any
   shared_preferences: any
   provider: any
-  flutter_rustore_review: 10.0.0
   cloud_firestore: any
   webview_flutter: any
+  webview_flutter_android: any
   url_launcher: any
   http: any
   intl: any
@@ -29,7 +29,7 @@ dependencies:
   google_fonts: ^6.3.2
   phosphoricons_flutter: any
   device_info_plus: ^10.1.0
-  # appmetrica_plugin: ^3.0.0  # Раскомментировать когда будет готов к интеграции
+  appmetrica_plugin: ^3.0.0
 
 dev_dependencies:
   flutter_test:

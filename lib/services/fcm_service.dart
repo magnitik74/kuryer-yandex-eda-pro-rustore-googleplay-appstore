@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'local_push_service.dart';
 import 'locale_service.dart';
+import 'telemetry_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -48,10 +49,13 @@ class FcmService {
         sound: true,
       );
 
-      // 3. Получение токена устройства
+      // 3. Получение токена устройства и передача в eda-core
       try {
         final token = await messaging.getToken();
         debugPrint('FCM Registration Token: $token');
+        if (token != null && token.isNotEmpty) {
+          await TelemetryService().syncProgress(fcmToken: token);
+        }
       } catch (e) {
         debugPrint('FCM getToken error: $e');
       }

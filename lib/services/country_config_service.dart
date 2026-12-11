@@ -67,8 +67,8 @@ class CountryConfigService {
     return docs.map((k, v) => MapEntry(k as String, (v as List).cast<String>()));
   }
 
-  /// Телефон поддержки
-  String supportPhone(String countryCode) => getConfig(countryCode)?['supportPhone'] as String? ?? '8 800 555 35 35';
+  /// Телефон поддержки (если задан в конфиге страны)
+  String supportPhone(String countryCode) => getConfig(countryCode)?['supportPhone'] as String? ?? '';
 
   /// Курьерские центры (ЦД)
   List<Map<String, dynamic>> courierCenters(String countryCode) {

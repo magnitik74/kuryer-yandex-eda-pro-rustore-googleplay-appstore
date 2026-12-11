@@ -1,6 +1,12 @@
-# ProGuard rules for Gson and Flutter Local Notifications
+# ProGuard / R8 rules for Flutter, Local Notifications, AppMetrica, RuStore & Google Play Core
 -keepattributes Signature
 -keepattributes *Annotation*
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
+-keep class fast.courier.job.** { *; }
+-keep class ru.rustore.sdk.** { *; }
+-keep class io.appmetrica.analytics.** { *; }
+-keep class com.google.android.play.core.** { *; }
+-dontwarn ru.rustore.sdk.**
+-dontwarn com.google.android.play.core.**

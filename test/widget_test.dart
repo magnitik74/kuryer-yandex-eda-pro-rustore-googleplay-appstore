@@ -1,30 +1,32 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:fast_courier_app/main.dart';
+import 'package:fast_courier_app/config/backend_config.dart';
+import 'package:fast_courier_app/services/registration_helper.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('BackendConfig points to Moscow eda-core VPS with AppMetrica key', () {
+    expect(BackendConfig.edaCoreBaseUrl, 'https://eda.191.217.231.15.sslip.io');
+    expect(BackendConfig.appMetricaApiKey.isNotEmpty, true);
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('RegistrationHelper provides valid default referral URLs for all 5 GEOs', () {
+    expect(RegistrationHelper.getDefaultRefUrl('refRU'), contains('reg.eda.yandex.ru'));
+    expect(RegistrationHelper.getDefaultRefUrl('refRU'), contains('Eda_anid_samoreg'));
+    expect(RegistrationHelper.getDefaultRefUrl('refKZ'), contains('reg.eda.yandex.kz'));
+    expect(RegistrationHelper.getDefaultRefUrl('refUZ'), contains('reg.eda.yandex.uz'));
+    expect(RegistrationHelper.getDefaultRefUrl('refKG'), contains('reg.eda.yandex.kg'));
+    expect(RegistrationHelper.getDefaultRefUrl('refBY'), contains('reg.eda.yandex.ru'));
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('Compliance: no meme phone 8 800 555 35 35 or banned Yandex phrases in configs/UI', () {
+    final ruJson = File('assets/country_config/ru.json').readAsStringSync();
+    expect(ruJson.contains('555 35 35'), false);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    final calc = File('lib/screens/calculator_tab.dart').readAsStringSync();
+    expect(calc.contains('зафиксированный доход'), false);
+
+    final pushSvc = File('lib/services/local_push_service.dart').readAsStringSync();
+    expect(pushSvc.contains('exactAllowWhileIdle'), false);
+    expect(pushSvc.contains('Кэфы горят'), false);
   });
 }

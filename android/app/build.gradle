@@ -59,6 +59,18 @@ android {
         versionName = flutterVersionName
     }
 
+    flavorDimensions += "store"
+    productFlavors {
+        rustore {
+            dimension "store"
+            manifestPlaceholders += [appStoreFlavor: "rustore"]
+        }
+        googleplay {
+            dimension "store"
+            manifestPlaceholders += [appStoreFlavor: "googleplay"]
+        }
+    }
+
     buildTypes {
         release {
             def keystoreFile = file("key.jks")
@@ -67,8 +79,8 @@ android {
             } else {
                 signingConfig = signingConfigs.debug
             }
-            minifyEnabled false
-            shrinkResources false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
                 debugSymbolLevel 'FULL'
@@ -83,4 +95,12 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
+
+    rustoreImplementation 'ru.rustore.sdk:review:10.5.5'
+    rustoreImplementation 'ru.rustore.sdk:appupdate:10.5.5'
+    rustoreImplementation 'ru.rustore.sdk:installreferrer:10.6.1'
+
+    googleplayImplementation 'com.google.android.play:app-update-ktx:2.1.0'
+    googleplayImplementation 'com.android.installreferrer:installreferrer:2.2'
 }

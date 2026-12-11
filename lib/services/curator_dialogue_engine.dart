@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/backend_config.dart';
 import 'country_config_service.dart';
 import 'locale_service.dart';
+import 'telemetry_service.dart';
 
 /// Стадии воронки куратора
 enum CuratorStage {
@@ -86,12 +88,14 @@ class CuratorResponse {
   final String text;
   final bool showActionCard;
   final String? actionType;
+  final String? actionLabel;
   final String? proactiveQuestion;
 
   const CuratorResponse({
     required this.text,
     this.showActionCard = false,
     this.actionType,
+    this.actionLabel,
     this.proactiveQuestion,
   });
 
@@ -100,14 +104,15 @@ class CuratorResponse {
       text: '$text\n\n$question',
       showActionCard: showActionCard,
       actionType: actionType,
+      actionLabel: actionLabel,
       proactiveQuestion: question,
     );
   }
 }
 
 /// Двухуровневый диалоговый движок:
-/// 1. Локальная база знаний (0.01 сек, 100% надёжность, офлайн)
-/// 2. Серверный Vercel Serverless Gateway (24/7 GigaChat)
+/// 1. Локальная база знаний (0.01 сек, офлайн-резерв)
+/// 2. Изолированный РФ VPS eda-core (/v1/chat: FTS5 RAG 46 статей + GigaChat + history + step_context)
 class CuratorDialogueEngine {
   static final CuratorDialogueEngine _instance = CuratorDialogueEngine._internal();
   factory CuratorDialogueEngine() => _instance;
@@ -115,8 +120,7 @@ class CuratorDialogueEngine {
 
   final CountryConfigService _countryConfig = CountryConfigService();
 
-  static const String defaultVercelEndpoint =
-      'https://kuryer-yandex-eda-pro-rustore-googleplay-appstore-magnitik74.vercel.app/api/askCurator';
+  static String get defaultCloudEndpoint => '${BackendConfig.edaCoreBaseUrl}/v1/chat';
 
   String? _cloudEndpoint;
 
@@ -127,29 +131,35 @@ class CuratorDialogueEngine {
       final storedEndpoint = prefs.getString('curator_cloud_endpoint');
       if (storedEndpoint != null &&
           storedEndpoint.isNotEmpty &&
-          !storedEndpoint.contains('localhost') &&
-          !storedEndpoint.contains('cloudfunctions.net')) {
+          storedEndpoint.contains('eda.191.217.231.15.sslip.io')) {
         _cloudEndpoint = storedEndpoint;
       } else {
-        _cloudEndpoint = defaultVercelEndpoint;
+        _cloudEndpoint = defaultCloudEndpoint;
       }
     } catch (_) {
-      _cloudEndpoint = defaultVercelEndpoint;
+      _cloudEndpoint = defaultCloudEndpoint;
     }
   }
 
-  /// Главная точка входа: первым делом опрашиваем умный ИИ с контекстом диалога
-  Future<CuratorResponse> processQuery(String userQuery, CuratorContext ctx) async {
-    // 1. Опрашиваем облачный умный ИИ-шлюз (GigaChat с пониманием контекста диалога)
-    final cloudResponse = await _queryCloudCurator(userQuery, ctx);
+  /// Главная точка входа: локальные быстрые чипы или РФ VPS RAG+GigaChat с историей и step_context
+  Future<CuratorResponse> processQuery(
+    String userQuery,
+    CuratorContext ctx, {
+    List<Map<String, String>> history = const [],
+    String? stepContext,
+  }) async {
+    final cloudResponse = await _queryCloudCurator(
+      userQuery,
+      ctx,
+      history: history,
+      stepContext: stepContext,
+    );
     if (cloudResponse != null) return cloudResponse;
 
-    // 2. Если сети нет (офлайн/таймаут) — проверяем локальную базу знаний
     final lower = userQuery.toLowerCase().trim();
     final localMatch = _matchLocalKnowledgeBase(lower, ctx);
     if (localMatch != null) return localMatch;
 
-    // 3. Аварийный fallback ответ по умолчанию
     return _getDefaultResponse(ctx);
   }
 
@@ -543,42 +553,52 @@ class CuratorDialogueEngine {
     );
   }
 
-  // --- Vercel Serverless Gateway ---
+  // --- eda-core Moscow VPS RAG + GigaChat Gateway ---
 
-  Future<CuratorResponse?> _queryCloudCurator(String prompt, CuratorContext ctx) async {
+  Future<CuratorResponse?> _queryCloudCurator(
+    String prompt,
+    CuratorContext ctx, {
+    List<Map<String, String>> history = const [],
+    String? stepContext,
+  }) async {
     await _ensureInitialized();
-    final endpoint = _cloudEndpoint ?? defaultVercelEndpoint;
+    final endpoint = _cloudEndpoint ?? defaultCloudEndpoint;
+    final telemetry = TelemetryService();
 
     try {
-      final response = await http.post(
-        Uri.parse(endpoint),
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
-        body: jsonEncode({
-          'question': prompt,
-          'lang': ctx.lang,
-          'country': ctx.country,
-          'stage': ctx.stage.name,
-          'format': ctx.format,
-          'hasRegistered': ctx.hasRegistered,
-          'daysSinceReg': ctx.daysSinceReg,
-          'moyNalogLinked': ctx.moyNalogLinked,
-          'bagReceived': ctx.bagReceived,
-        }),
-      ).timeout(const Duration(seconds: 18));
+      final response = await http
+          .post(
+            Uri.parse(endpoint),
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              if (BackendConfig.edaApiToken.isNotEmpty) 'X-App-Token': BackendConfig.edaApiToken,
+            },
+            body: jsonEncode({
+              'question': prompt,
+              'history': history.length > 8 ? history.sublist(history.length - 8) : history,
+              'lang': ctx.lang,
+              'country': ctx.country,
+              if (telemetry.deviceId.isNotEmpty) 'device_id': telemetry.deviceId,
+              if (telemetry.leadId.isNotEmpty) 'lead_id': telemetry.leadId,
+              if (stepContext != null && stepContext.isNotEmpty) 'step_context': stepContext,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
-        if (data['success'] == true && data['text'] != null) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final ok = data['ok'] == true || data['success'] == true;
+        if (ok && data['text'] != null) {
           return CuratorResponse(
-            text: (data['text'] as String).trim(),
-            showActionCard: data['showActionCard'] ?? true,
-            actionType: data['actionType'] ?? 'register',
-            proactiveQuestion: data['proactiveQuestion'],
+            text: data['text'].toString().trim(),
+            showActionCard: data['showActionCard'] == true,
+            actionType: data['actionType']?.toString() ?? 'register',
+            actionLabel: data['actionLabel']?.toString(),
           );
         }
       }
     } catch (_) {
-      // Gateway offline or timeout — gracefully return null to use fallback
+      // Gateway offline or timeout — gracefully fall back to Local KB
     }
     return null;
   }

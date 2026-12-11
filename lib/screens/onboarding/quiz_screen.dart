@@ -60,12 +60,8 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _makePhoneCall() async {
-    final Uri launchUri = Uri(
-      scheme: 'tel',
-      path: '88005553535',
-    );
-    if (await canLaunchUrl(launchUri)) {
-      await launchUrl(launchUri);
+    if (mounted) {
+      Navigator.of(context).pop();
     }
   }
 

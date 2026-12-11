@@ -8,6 +8,7 @@ class CuratorMessage {
   final bool isUser;
   final bool isActionCard;
   final String? actionType;
+  final String? actionLabel;
   final DateTime timestamp;
 
   CuratorMessage({
@@ -15,11 +16,32 @@ class CuratorMessage {
     required this.isUser,
     this.isActionCard = false,
     this.actionType,
+    this.actionLabel,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'isUser': isUser,
+        'isActionCard': isActionCard,
+        'actionType': actionType,
+        'actionLabel': actionLabel,
+        'ts': timestamp.millisecondsSinceEpoch,
+      };
+
+  factory CuratorMessage.fromJson(Map<String, dynamic> json) => CuratorMessage(
+        text: json['text']?.toString() ?? '',
+        isUser: json['isUser'] == true,
+        isActionCard: json['isActionCard'] == true,
+        actionType: json['actionType']?.toString(),
+        actionLabel: json['actionLabel']?.toString(),
+        timestamp: DateTime.fromMillisecondsSinceEpoch(
+          (json['ts'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
 }
 
-/// Сервис-фасад для куратора, делегирующий запросы в CuratorDialogueEngine
+/// Facade passing history + stepContext into CuratorDialogueEngine.
 class CuratorAiService {
   static final CuratorAiService _instance = CuratorAiService._internal();
   factory CuratorAiService() => _instance;
@@ -30,10 +52,16 @@ class CuratorAiService {
   Future<CuratorResponse> ask(
     String userQuestion, {
     List<Map<String, String>> history = const [],
+    String? stepContext,
     required String lang,
     required String country,
   }) async {
     final ctx = CuratorContext.fromLocale(LocaleService());
-    return await _engine.processQuery(userQuestion, ctx);
+    return _engine.processQuery(
+      userQuestion,
+      ctx,
+      history: history,
+      stepContext: stepContext,
+    );
   }
 }

@@ -17,7 +17,7 @@ workflows:
         script: |
           flutter packages pub get
           flutter analyze --no-fatal-infos
-          flutter test || true
+          flutter test
       - name: Set up keychain
         script: |
           keychain initialize
@@ -35,19 +35,21 @@ workflows:
           keychain list-certificates
       - name: Build Flutter iOS (no codesign)
         script: |
-          # App Store already has build 87, next floor is 88
-          FLOOR=88
+          # App Store release v5.0.0, minimum build floor is 92
+          FLOOR=92
           if [ "$BUILD_NUMBER" -gt 40 ]; then
-            TARGET_BUILD=$(($BUILD_NUMBER + 40))
+            TARGET_BUILD=$(($BUILD_NUMBER + 52))
           else
-            TARGET_BUILD=$(($BUILD_NUMBER + 87))
+            TARGET_BUILD=$(($BUILD_NUMBER + 92))
           fi
           if [ "$TARGET_BUILD" -lt "$FLOOR" ]; then
             TARGET_BUILD=$FLOOR
           fi
-          echo "Building iOS with version 4.1.1 and build number: $TARGET_BUILD"
+          echo "Building iOS App Store with version 5.0.0 and build number: $TARGET_BUILD"
           flutter build ios --release --no-codesign \
-            --build-name=4.1.1 \
+            -t lib/main_appstore.dart \
+            --dart-define=STORE=appstore \
+            --build-name=5.0.0 \
             --build-number=$TARGET_BUILD
       - name: Apply signing profiles and build IPA
         script: |

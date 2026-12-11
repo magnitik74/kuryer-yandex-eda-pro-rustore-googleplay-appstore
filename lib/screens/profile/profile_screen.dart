@@ -1,12 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:country_flags/country_flags.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../services/locale_service.dart';
 import '../../services/rating_service.dart';
 import '../../services/local_push_service.dart';
 import '../../theme/app_theme.dart';
-import '../onboarding/onboarding_flow_screen.dart';
+import '../main_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final bool isTab;
@@ -131,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await _locale.logout();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const OnboardingFlowScreen()),
+        MaterialPageRoute(builder: (_) => const MainScreen()),
         (route) => false,
       );
     }
@@ -181,7 +183,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await _locale.deleteAccount();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const OnboardingFlowScreen()),
+        MaterialPageRoute(builder: (_) => const MainScreen()),
         (route) => false,
       );
     }
@@ -204,17 +206,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         actions: [
-          TextButton(
-            onPressed: _save,
-            child: Text(
-              _locale.tr('save'),
-              style: AppTypography.bodyL.copyWith(
-                color: AppColors.brandPrimary,
-                fontWeight: FontWeight.w600,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: ElevatedButton(
+              onPressed: _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.brandPrimary,
+                foregroundColor: AppColors.textPrimary,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.rPill),
+              ),
+              child: Text(
+                _locale.tr('save'),
+                style: AppTypography.bodyM.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
@@ -445,6 +456,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     {'code': 'uz', 'name': "O'zbekcha", 'flag': 'UZ'},
                     {'code': 'kg', 'name': 'Кыргызча', 'flag': 'KG'},
                     {'code': 'kz', 'name': 'Қазақша', 'flag': 'KZ'},
+                    {'code': 'tg', 'name': 'Тоҷикӣ', 'flag': 'TJ'},
                   ].map((item) {
                     final isSelected = _locale.currentLang == item['code'];
                     return ListTile(
@@ -497,87 +509,83 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const Divider(height: 1, indent: 56, color: AppColors.bgSecondary),
                     ListTile(
-                      leading: const Icon(PhosphorIcons.arrowCounterClockwise, color: AppColors.textSecondary, size: 20),
+                      leading: const Icon(PhosphorIcons.shieldCheck, color: AppColors.textSecondary, size: 22),
                       title: Text(
-                        _locale.tr('resetStage'),
-                        style: AppTypography.bodyM,
+                        _locale.tr('privacyPolicyLink'),
+                        style: AppTypography.bodyM.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: Text(
-                        '${_locale.tr('currentStage')}: ${_locale.curatorStage}',
-                        style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-                      ),
-                      trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.textTertiary),
+                      trailing: const Icon(PhosphorIcons.arrowSquareOut, size: 16, color: AppColors.textTertiary),
                       onTap: () async {
-                        HapticFeedback.selectionClick();
-                        await _locale.setCuratorStage(1);
-                        await LocalPushService().scheduleStagePushes(1);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(_locale.tr('funnelResetSuccess')),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
-                            ),
-                          );
-                          setState(() {});
-                        }
-                      },
-                    ),
-                    const Divider(height: 1, indent: 56, color: AppColors.bgSecondary),
-                    ListTile(
-                      leading: const Icon(PhosphorIcons.bell, color: AppColors.brandPrimary, size: 22),
-                      title: Text(
-                        'Проверить уведомления',
-                        style: AppTypography.bodyM,
-                      ),
-                      subtitle: Text(
-                        'Отправить мгновенный тестовый пуш на экран',
-                        style: AppTypography.caption,
-                      ),
-                      trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.textTertiary),
-                      onTap: () async {
-                        HapticFeedback.selectionClick();
-                        final granted = await LocalPushService().requestPermissions();
-                        await LocalPushService().showInstantPush(
-                          id: 777,
-                          title: 'Курьер PRO Еда • Проверка',
-                          body: '🔔 Отлично! Уведомления успешно доставлены на ваше устройство!',
+                        await launchUrl(
+                          Uri.parse('https://magnitik74.github.io/privacy-policy/'),
+                          mode: LaunchMode.externalApplication,
                         );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(granted
-                                  ? 'Тестовый пуш отправлен!'
-                                  : 'Пуш отправлен (проверьте системные разрешения)'),
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
-                            ),
-                          );
-                        }
                       },
                     ),
+                    if (kDebugMode) ...[
+                      const Divider(height: 1, indent: 56, color: AppColors.bgSecondary),
+                      ListTile(
+                        leading: const Icon(PhosphorIcons.arrowCounterClockwise, color: AppColors.textSecondary, size: 20),
+                        title: Text(
+                          _locale.tr('resetStage'),
+                          style: AppTypography.bodyM,
+                        ),
+                        subtitle: Text(
+                          '${_locale.tr('currentStage')}: ${_locale.curatorStage}',
+                          style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+                        ),
+                        trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.textTertiary),
+                        onTap: () async {
+                          HapticFeedback.selectionClick();
+                          await _locale.setCuratorStage(1);
+                          await LocalPushService().scheduleStagePushes(1);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(_locale.tr('funnelResetSuccess')),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
+                              ),
+                            );
+                            setState(() {});
+                          }
+                        },
+                      ),
+                      const Divider(height: 1, indent: 56, color: AppColors.bgSecondary),
+                      ListTile(
+                        leading: const Icon(PhosphorIcons.bell, color: AppColors.brandPrimary, size: 22),
+                        title: const Text(
+                          'Проверить уведомления',
+                          style: AppTypography.bodyM,
+                        ),
+                        subtitle: const Text(
+                          'Отправить мгновенный тестовый пуш на экран',
+                          style: AppTypography.caption,
+                        ),
+                        trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.textTertiary),
+                        onTap: () async {
+                          HapticFeedback.selectionClick();
+                          final granted = await LocalPushService().requestPermissions();
+                          await LocalPushService().showInstantPush(
+                            id: 777,
+                            title: 'Курьер PRO Еда • Проверка',
+                            body: '🔔 Отлично! Уведомления успешно доставлены на ваше устройство!',
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(granted
+                                    ? 'Тестовый пуш отправлен!'
+                                    : 'Пуш отправлен (проверьте системные разрешения)'),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ],
                   ],
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Reopen Onboarding for testing
-              Center(
-                child: TextButton.icon(
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const OnboardingFlowScreen()),
-                    );
-                  },
-                  icon: const Icon(PhosphorIcons.sparkle, color: AppColors.textSecondary, size: 16),
-                  label: Text(
-                    _locale.tr('reopenOnboarding'),
-                    style: AppTypography.captionBold.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
                 ),
               ),
 

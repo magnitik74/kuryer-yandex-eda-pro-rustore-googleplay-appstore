@@ -46,7 +46,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Pre-build Check 2 — Unit Tests
-        run: flutter test || true
+        run: flutter test
 
       - name: Install Codemagic CLI Tools
         run: |
@@ -73,14 +73,16 @@ jobs:
 
       - name: Build Flutter iOS (no codesign)
         run: |
-          FLOOR=88
+          FLOOR=92
           BUILD_NUM=$(( ${{ github.run_number }} + 73 ))
           if [ "$BUILD_NUM" -lt "$FLOOR" ]; then
             BUILD_NUM=$FLOOR
           fi
           echo "Target build number: $BUILD_NUM"
           flutter build ios --release --no-codesign \
-            --build-name=4.1.1 \
+            -t lib/main_appstore.dart \
+            --dart-define=STORE=appstore \
+            --build-name=5.0.0 \
             --build-number=$BUILD_NUM
 
       - name: Apply Signing Profiles & Build IPA
@@ -94,7 +96,7 @@ jobs:
       - name: Upload Signed IPA to GitHub Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: courier-pro-eda-v4.1.1-signed-ipa
+          name: courier-pro-eda-v5.0.0-signed-ipa
           path: build/ios/ipa/*.ipa
 
       - name: Upload IPA to App Store Connect / TestFlight

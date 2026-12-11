@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import '../services/locale_service.dart';
+import '../services/fcm_service.dart';
 import '../services/local_push_service.dart';
+import '../services/locale_service.dart';
+import '../services/telemetry_service.dart';
 import '../theme/app_theme.dart';
-import 'home/home_hub_tab.dart';
-import 'curator/curator_tab.dart';
 import 'calculator_tab.dart';
-import 'roadmap/roadmap_tab.dart';
+import 'curator/curator_tab.dart';
+import 'home/home_hub_tab.dart';
 import 'profile/profile_screen.dart';
+import 'roadmap/roadmap_tab.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  final int initialTab;
+  const MainScreen({super.key, this.initialTab = 0});
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -19,14 +22,20 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   final LocaleService _locale = LocaleService();
-  int _selectedTab = 0;
+  late int _selectedTab;
+  String? _chatStepContext;
+  String? _chatInitialQuestion;
+  int? _conductorHighlightStep;
 
   @override
   void initState() {
     super.initState();
+    _selectedTab = widget.initialTab;
     _locale.addListener(_onLocaleChanged);
+    TelemetryService().trackEvent('app_main_opened');
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await LocalPushService().requestPermissions();
+      await FcmService().init();
     });
   }
 
@@ -42,20 +51,48 @@ class _MainScreenState extends State<MainScreen> {
 
   void _openProfile() {
     HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfileScreen(isTab: false)),
+    );
+  }
+
+  void _openAssistant({String? stepContext, String? initialQuestion}) {
     setState(() {
+      _chatStepContext = stepContext;
+      _chatInitialQuestion = initialQuestion;
+      _selectedTab = 1;
+    });
+  }
+
+  void _openConductor({int? highlightStep}) {
+    setState(() {
+      _conductorHighlightStep = highlightStep;
       _selectedTab = 3;
     });
   }
 
-  void _openAssistant({String? courierFormat}) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CuratorTab(
-          onOpenProfile: _openProfile,
-          initialCourierFormat: courierFormat,
-        ),
-      ),
-    );
+  void _handleChatAction(String actionType) {
+    switch (actionType) {
+      case 'open_step_2':
+        _openConductor(highlightStep: 2);
+        break;
+      case 'open_step_3':
+        _openConductor(highlightStep: 3);
+        break;
+      case 'open_step_4':
+        _openConductor(highlightStep: 4);
+        break;
+      case 'open_step_5':
+      case 'open_diary':
+        _openConductor(highlightStep: 5);
+        break;
+      case 'open_yandex_pro':
+      case 'open_conductor':
+        _openConductor(highlightStep: 1);
+        break;
+      default:
+        break;
+    }
   }
 
   @override
@@ -71,12 +108,24 @@ class _MainScreenState extends State<MainScreen> {
           children: [
             HomeHubTab(
               onOpenProfile: _openProfile,
-              onSelectFormat: (format) => _openAssistant(courierFormat: format),
-              onOpenAssistant: () => _openAssistant(),
+              onOpenAssistant: _openAssistant,
+              onOpenConductor: _openConductor,
+            ),
+            CuratorTab(
+              onOpenProfile: _openProfile,
+              stepContext: _chatStepContext,
+              initialQuestion: _chatInitialQuestion,
+              onActionRequested: _handleChatAction,
             ),
             IncomeCalculatorTab(onOpenProfile: _openProfile),
-            RoadmapTab(onOpenProfile: _openProfile),
-            const ProfileScreen(isTab: true),
+            RoadmapTab(
+              onOpenProfile: _openProfile,
+              highlightStep: _conductorHighlightStep,
+              onAskAssistant: (stepCtx, q) => _openAssistant(
+                stepContext: stepCtx,
+                initialQuestion: q,
+              ),
+            ),
           ],
         ),
       ),
@@ -91,6 +140,11 @@ class _MainScreenState extends State<MainScreen> {
         'activeIcon': PhosphorIconsFill.house,
       },
       {
+        'label': _locale.tr('assistant'),
+        'icon': PhosphorIconsRegular.chatCircleDots,
+        'activeIcon': PhosphorIconsFill.chatCircleDots,
+      },
+      {
         'label': _locale.tr('income'),
         'icon': PhosphorIconsRegular.calculator,
         'activeIcon': PhosphorIconsFill.calculator,
@@ -99,11 +153,6 @@ class _MainScreenState extends State<MainScreen> {
         'label': _locale.tr('myPath'),
         'icon': PhosphorIconsRegular.trendUp,
         'activeIcon': PhosphorIconsBold.trendUp,
-      },
-      {
-        'label': _locale.tr('profileTab'),
-        'icon': PhosphorIconsRegular.user,
-        'activeIcon': PhosphorIconsFill.user,
       },
     ];
 

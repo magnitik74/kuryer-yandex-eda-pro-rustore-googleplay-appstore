@@ -188,13 +188,13 @@ class LocalPushService {
       },
       {
         'delayMinutes': kTestPushIntervals ? 4 : 4320, // 3 дня
-        'title': 'Бесплатная экипировка 🎒',
-        'body': 'Термокороб ждёт вас! Завершите оформление, чтобы забрать форму без залога в курьерском центре.',
+        'title': 'Экипировка без залога 🎒',
+        'body': 'Завершите оформление, чтобы забрать термокороб без залога в курьерском центре или ПВЗ.',
       },
       {
         'delayMinutes': kTestPushIntervals ? 5 : 7200, // 5 дней
-        'title': 'Первые 5 заказов 🎁',
-        'body': 'Выполните 5 доставок, чтобы получить максимальные бонусы новичка и закрепить статус партнёра!',
+        'title': 'Первые 5 доставок',
+        'body': 'Выйдите на удобный вечерний слот и закройте первые 5 доставок для стабильных выплат!',
       },
     ];
 
@@ -293,8 +293,8 @@ class LocalPushService {
       5: [
         {
           'delayMinutes': kTestPushIntervals ? 1 : 1440,
-          'title': 'Бонус новичка 🎁',
-          'body': 'Выполните первые 5 доставок, чтобы забрать максимальную приветственную премию партнёра!',
+          'title': 'Первые 5 доставок',
+          'body': 'Закройте первые 5 доставок в удобный пиковый слот и продолжайте до 50–100 заказов за 20 дней!',
         },
       ],
     };
@@ -335,16 +335,16 @@ class LocalPushService {
 
     const int totalPushes = 15;
     final List<String> texts = [
-      "🔥 Кэфы горят! Сейчас заказов больше, чем курьеров. Отличный момент для старта!",
+      "Высокий спрос на доставки! Отличный момент выбрать удобный вечерний слот.",
       "💸 Оформляйтесь и начните получать регулярные выплаты на карту.",
-      "💳 Ежедневный доход. Заработали сегодня — получили деньги сразу!",
-      "⏳ Свободный график: работайте пару часов вечером или полные выходные.",
-      "🚀 Приветственные бонусы активны! Успейте забрать премию за первые доставки.",
-      "🎒 Термосумка и форма выдаются бесплатно и без залога.",
+      "💳 Регулярный доход. Доставляйте в своём районе и получайте выплаты на карту.",
+      "⏳ Свободное расписание: выбирайте пару часов вечером или выходные.",
+      "🚀 Начните с первых 5 доставок в удобном районе за один вечер.",
+      "🎒 Термокороб и экипировка выдаются без залога.",
       "🚴‍♂️ Доставляйте пешком, на вело или авто. Выбирайте любимый район!",
-      "📈 Доход зависит от вас. Чем больше доставок, тем выше заработок.",
-      "💼 Идеальная подработка: легко совмещать с учебой или другой работой.",
-      "💰 Тысячи курьеров уже вышли на линию. Присоединяйтесь!"
+      "📈 Доход зависит от вас. Чем больше доставок, тем выше выплаты.",
+      "💼 Удобный формат: легко совмещать с учёбой или другими делами.",
+      "💰 Тысячи курьеров-партнёров уже на линии. Подключайтесь!"
     ];
 
     tz.TZDateTime now = tz.TZDateTime.now(tz.local);
@@ -404,7 +404,6 @@ class LocalPushService {
       ),
     );
 
-    // Сначала пробуем точное расписание (exactAllowWhileIdle), при отсутствии разрешения - мягкий откат на inexact
     try {
       await flutterLocalNotificationsPlugin.zonedSchedule(
         id,
@@ -412,25 +411,12 @@ class LocalPushService {
         body,
         scheduledDate,
         details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
       );
-    } catch (_) {
-      try {
-        await flutterLocalNotificationsPlugin.zonedSchedule(
-          id,
-          title,
-          body,
-          scheduledDate,
-          details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-        );
-      } catch (e) {
-        debugPrint('LocalPushService: error scheduling notification #$id: $e');
-      }
+    } catch (e) {
+      debugPrint('LocalPushService: error scheduling notification #$id: $e');
     }
   }
 }

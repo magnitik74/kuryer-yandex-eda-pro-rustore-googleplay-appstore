@@ -2,10 +2,12 @@ name: Pre-build Checks & Build Android Releases (RuStore + Google Play)
 
 on:
   push:
-    branches: [main]
+    branches: [main, v5.0.0]
     paths:
       - 'lib/**'
       - 'android/**'
+      - 'assets/**'
+      - 'test/**'
       - 'pubspec.yaml'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
@@ -39,29 +41,53 @@ jobs:
       - name: Pre-build Check 1 — Flutter Analyze (Linter)
         run: flutter analyze --no-fatal-infos
 
-      - name: Pre-build Check 2 — Unit Tests
-        run: flutter test || true
+      - name: Pre-build Check 2 — Unit & Compliance Tests (Strict)
+        run: flutter test
 
       - name: Setup Release Keystore (deliveryKey)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/key.jks
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/key.jks
+          fi
 
-      - name: Build RuStore APK (Release)
-        run: flutter build apk --release
+      - name: Build RuStore APK (Flavor rustore + Obfuscation)
+        run: |
+          flutter build apk --release \
+            --flavor rustore \
+            -t lib/main_rustore.dart \
+            --dart-define=STORE=rustore \
+            --obfuscate \
+            --split-debug-info=build/debug-info/rustore
 
-      - name: Build Google Play AAB (Release Bundle)
-        run: flutter build appbundle --release
+      - name: Build Google Play AAB (Flavor googleplay + Obfuscation)
+        run: |
+          flutter build appbundle --release \
+            --flavor googleplay \
+            -t lib/main_googleplay.dart \
+            --dart-define=STORE=googleplay \
+            --obfuscate \
+            --split-debug-info=build/debug-info/googleplay
+
+      - name: Verify Store Isolation (0 RuStore SDK in Google Play AAB)
+        run: |
+          echo "APK size: $(ls -lh build/app/outputs/flutter-apk/app-rustore-release.apk | awk '{print $5}')"
+          echo "AAB size: $(ls -lh build/app/outputs/bundle/googleplayRelease/app-googleplay-release.aab | awk '{print $5}')"
+          if unzip -l build/app/outputs/bundle/googleplayRelease/app-googleplay-release.aab | grep -qi "rustore"; then
+            echo "ERROR: RuStore files found inside Google Play AAB!"
+            exit 1
+          fi
+          echo "VERIFIED: 0 RuStore artifacts in Google Play AAB"
 
       - name: Upload RuStore APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: courier-pro-eda-rustore-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: courier-pro-eda-rustore-v5.0.0-apk
+          path: build/app/outputs/flutter-apk/app-rustore-release.apk
 
       - name: Upload Google Play AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: courier-pro-eda-googleplay-release-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          name: courier-pro-eda-googleplay-v5.0.0-aab
+          path: build/app/outputs/bundle/googleplayRelease/app-googleplay-release.aab
