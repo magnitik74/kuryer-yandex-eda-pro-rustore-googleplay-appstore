@@ -60,6 +60,13 @@ class CountryConfigService {
     return list?.cast<String>() ?? [];
   }
 
+  /// Проверяет, есть ли в городе курьерский центр (офлайн-оформление)
+  bool isOfflineCity(String countryCode, String city) {
+    final target = city.trim().toLowerCase();
+    if (target.isEmpty) return false;
+    return offlineCities(countryCode).any((c) => c.toLowerCase() == target);
+  }
+
   /// Документы по категориям
   Map<String, List<String>> documents(String countryCode) {
     final docs = getConfig(countryCode)?['documents'] as Map?;

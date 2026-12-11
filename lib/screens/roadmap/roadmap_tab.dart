@@ -240,7 +240,7 @@ class _RoadmapTabState extends State<RoadmapTab> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  initialValue: _citiesQuick.contains(_locale.selectedCity) ? _locale.selectedCity : null,
+                  value: _citiesQuick.contains(_locale.selectedCity) ? _locale.selectedCity : null,
                   hint: Text(cityLabel, style: const TextStyle(fontSize: 13)),
                   isExpanded: true,
                   decoration: InputDecoration(

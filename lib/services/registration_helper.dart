@@ -32,12 +32,13 @@ class RegistrationHelper {
   }
 
   /// Launches the registration WebView in 1 tap (no country sheet wall, no review wall).
-  static Future<void> startRegistration(
+  /// Returns true when user completes the form up to /download-application-qr.
+  static Future<bool> startRegistration(
     BuildContext context, {
     String? targetCountry,
     bool skipCountrySheet = true,
   }) async {
-    if (_isOpening) return;
+    if (_isOpening) return false;
     _isOpening = true;
 
     try {
@@ -120,19 +121,21 @@ class RegistrationHelper {
 
       if (kIsWeb) {
         await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-        return;
+        return false;
       }
 
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
 
       if (testValue == 1) {
         await Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const QuizScreen()),
         );
+        return false;
       } else {
-        await Navigator.of(context).push(
+        final completed = await Navigator.of(context).push<bool>(
           MaterialPageRoute(builder: (_) => StatWebViewScreen(url: url)),
         );
+        return completed == true;
       }
     } finally {
       _isOpening = false;
