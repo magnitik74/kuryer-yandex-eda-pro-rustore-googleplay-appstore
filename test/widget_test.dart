@@ -18,7 +18,7 @@ void main() {
     expect(RegistrationHelper.getDefaultRefUrl('refBY'), contains('reg.eda.yandex.ru'));
   });
 
-  test('Compliance: no meme phone 8 800 555 35 35 or banned Yandex phrases in configs/UI', () {
+  test('Compliance: no meme phone, banned Yandex phrases, or exact alarm usage', () {
     final ruJson = File('assets/country_config/ru.json').readAsStringSync();
     expect(ruJson.contains('555 35 35'), false);
 
@@ -26,7 +26,13 @@ void main() {
     expect(calc.contains('зафиксированный доход'), false);
 
     final pushSvc = File('lib/services/local_push_service.dart').readAsStringSync();
-    expect(pushSvc.contains('exactAllowWhileIdle'), false);
+    expect(RegExp(r'\.exactAllowWhileIdle\b').hasMatch(pushSvc), false);
+    expect(pushSvc.contains('inexactAllowWhileIdle'), true);
     expect(pushSvc.contains('Кэфы горят'), false);
+
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest.contains('SCHEDULE_EXACT_ALARM'), false);
+    expect(manifest.contains('android:taskAffinity=""'), false);
+    expect(manifest.contains('android:alwaysRetainTaskState="true"'), true);
   });
 }
