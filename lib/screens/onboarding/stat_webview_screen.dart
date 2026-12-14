@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../services/locale_service.dart';
 import '../../services/rating_service.dart';
+import '../../services/sms_consent_service.dart';
 import '../../services/telemetry_service.dart';
 import '../../store/store_bridge.dart';
 import '../../theme/app_theme.dart';
@@ -34,9 +37,12 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
   bool _hasError = false;
   bool _showSmsBanner = true;
   bool _isOnDownloadQrStep = false;
+  bool _rendererProtected = false;
   String _currentUrl = '';
+  String? _receivedSmsCode;
   late final DateTime _openedAt;
   Timer? _watchdogTimer;
+  StreamSubscription<String>? _smsSub;
 
   @override
   void initState() {
@@ -48,6 +54,10 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
 
     if (!kIsWeb) {
       _initController(widget.url);
+      _smsSub = SmsConsentService().onCodeReceived.listen(_onSmsCodeReceived);
+      SmsConsentService().startListening();
+      // Protect Android WebView renderer priority as soon as PlatformView attaches
+      Future.delayed(const Duration(milliseconds: 650), _ensureRendererProtected);
     } else {
       _isLoading = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,6 +69,8 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
   @override
   void dispose() {
     _watchdogTimer?.cancel();
+    _smsSub?.cancel();
+    SmsConsentService().stopListening();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -67,7 +79,79 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       _persistActiveUrl(_currentUrl);
+      SmsConsentService().flushCookies();
+    } else if (state == AppLifecycleState.resumed) {
+      _ensureRendererProtected();
+      if (!_isOnDownloadQrStep) {
+        SmsConsentService().startListening();
+      }
     }
+  }
+
+  Future<void> _ensureRendererProtected() async {
+    if (_rendererProtected || kIsWeb) return;
+    await SmsConsentService().protectWebViewRenderer();
+    _rendererProtected = true;
+  }
+
+  Future<void> _onSmsCodeReceived(String code) async {
+    final clean = code.trim();
+    if (clean.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: clean));
+    if (mounted) {
+      setState(() {
+        _receivedSmsCode = clean;
+        _showSmsBanner = false;
+      });
+    }
+    TelemetryService().trackEvent('webview_sms_consent_filled');
+    await _injectSmsCodeIntoPage(clean);
+  }
+
+  /// Tries to inject OTP digits into React/HTML SMS inputs (single-field or multi-box).
+  /// Always paired with clipboard copy + visible banner fallback if page markup changes.
+  Future<void> _injectSmsCodeIntoPage(String code) async {
+    try {
+      final safeCode = jsonEncode(code);
+      await _controller?.runJavaScript('''
+        (function(code) {
+          function setNativeValue(el, val) {
+            var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            if (setter) setter.call(el, val);
+            else el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          var inputs = Array.from(document.querySelectorAll('input')).filter(function(el) {
+            var style = window.getComputedStyle(el);
+            return el.offsetParent !== null && style.visibility !== 'hidden' && !el.disabled && !el.readOnly &&
+              ['text', 'tel', 'number', 'password', ''].indexOf((el.type || '').toLowerCase()) !== -1;
+          });
+          // Case 1: OTP multi-box inputs (e.g. 4 or 6 single-char inputs)
+          var singleBoxes = inputs.filter(function(el) {
+            return el.maxLength === 1 || el.getAttribute('autocomplete') === 'one-time-code';
+          });
+          if (singleBoxes.length >= code.length && singleBoxes.length <= 6 && singleBoxes[0].maxLength === 1) {
+            for (var i = 0; i < code.length; i++) {
+              singleBoxes[i].focus();
+              setNativeValue(singleBoxes[i], code[i]);
+            }
+            return;
+          }
+          // Case 2: Explicit OTP / code input or focused input
+          var target = inputs.find(function(el) {
+            var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+            var nm = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '')).toLowerCase();
+            return ac === 'one-time-code' || /code|otp|sms|код|смс/.test(nm);
+          }) || (document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null);
+          if (!target && inputs.length === 1) target = inputs[0];
+          if (target) {
+            target.focus();
+            setNativeValue(target, code);
+          }
+        })($safeCode);
+      ''');
+    } catch (_) {}
   }
 
   Future<void> _persistActiveUrl(String url) async {
@@ -129,6 +213,7 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
             _watchdogTimer?.cancel();
             _handleUrlTransition(url);
             _injectTargetBlankBridge();
+            _ensureRendererProtected();
             if (!mounted) return;
             setState(() {
               _isLoading = false;
@@ -259,10 +344,13 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
     if (mounted) {
       final isQr = detectedStage == 'download_qr';
       final isStep1 = detectedStage == 'phone_started';
-      if (isQr != _isOnDownloadQrStep || (!isStep1 && _showSmsBanner)) {
+      if (isQr != _isOnDownloadQrStep || (!isStep1 && (_showSmsBanner || _receivedSmsCode != null))) {
         setState(() {
           _isOnDownloadQrStep = isQr;
-          if (!isStep1) _showSmsBanner = false;
+          if (!isStep1) {
+            _showSmsBanner = false;
+            _receivedSmsCode = null;
+          }
         });
       }
     }
@@ -454,7 +542,55 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
         body: SafeArea(
           child: Column(
             children: [
-              if (_showSmsBanner)
+              if (_receivedSmsCode != null)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFFE9F8EE),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_rounded, size: 18, color: Color(0xFF15803D)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Код из СМС: $_receivedSmsCode (скопирован)',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF14532D),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          final code = _receivedSmsCode;
+                          if (code != null) {
+                            Clipboard.setData(ClipboardData(text: code));
+                            _injectSmsCodeIntoPage(code);
+                          }
+                        },
+                        style: TextButton.styleFrom(
+                          backgroundColor: AppColors.brandPrimary,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text(
+                          'Вставить',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => setState(() => _receivedSmsCode = null),
+                        child: const Icon(Icons.close, size: 16, color: Color(0xFF14532D)),
+                      ),
+                    ],
+                  ),
+                )
+              else if (_showSmsBanner)
                 Container(
                   width: double.infinity,
                   color: const Color(0xFFFFF8D6),
@@ -465,7 +601,7 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Совет: смотрите СМС-код в шторке сверху, не сворачивая экран, и выключите VPN.',
+                          'Когда придёт СМС, нажмите «Разрешить» во всплывающем окне — код подставится сам, не выходя из экрана.',
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                         ),
                       ),

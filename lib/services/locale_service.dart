@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../localization/app_strings.dart';
 import 'country_config_service.dart';
+import 'telemetry_service.dart';
 
 class LocaleService extends ChangeNotifier {
   static final LocaleService _instance = LocaleService._internal();
@@ -291,16 +292,36 @@ class LocaleService extends ChangeNotifier {
   }
 
   Future<void> deleteAccount() async {
+    // 1. Delete server-side lead, events, and chat logs on eda-core VPS
+    await TelemetryService().deleteServerData();
+
+    // 2. Wipe all local v5.0.0 preferences, chat history, diary, and WebView resume keys
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('user_name');
-    await prefs.remove('user_phone');
-    await prefs.remove('phone_dial_code');
-    await prefs.remove('work_country');
-    await prefs.remove('countryId');
-    await prefs.remove('onboarding_completed');
-    await prefs.remove('cabinet_registered');
-    await prefs.remove('courier_type');
-    await prefs.remove('roadmap_step');
+    const keysToRemove = <String>[
+      'user_name',
+      'user_phone',
+      'phone_dial_code',
+      'work_country',
+      'countryId',
+      'onboarding_completed',
+      'cabinet_registered',
+      'courier_type',
+      'roadmap_step',
+      'curator_stage',
+      'lead_webview_stage',
+      'reg_completed_at_ms',
+      'selected_city',
+      'citizenship_group',
+      'conductor_done_mask',
+      'diary_total_orders',
+      'curator_chat_history_v2',
+      'active_webview_url',
+      'active_webview_ts',
+      'rating_prompt_shown_v5',
+    ];
+    for (final k in keysToRemove) {
+      await prefs.remove(k);
+    }
 
     _userName = '';
     _userPhone = '';
@@ -309,6 +330,13 @@ class LocaleService extends ChangeNotifier {
     _courierType = 'walk';
     _hasCompletedOnboarding = false;
     _hasRegisteredCabinet = false;
+    _curatorStage = 1;
+    _leadWebViewStage = 'not_started';
+    _regCompletedAtMs = 0;
+    _selectedCity = '';
+    _citizenshipGroup = 'rf';
+    _conductorDoneMask = 0;
+    _totalOrders = 0;
 
     notifyListeners();
   }

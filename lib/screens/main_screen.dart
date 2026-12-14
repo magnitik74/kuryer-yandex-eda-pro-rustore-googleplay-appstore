@@ -51,9 +51,9 @@ class _MainScreenState extends State<MainScreen> {
 
   void _openProfile() {
     HapticFeedback.selectionClick();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ProfileScreen(isTab: false)),
-    );
+    setState(() {
+      _selectedTab = 4;
+    });
   }
 
   void _openAssistant({String? stepContext, String? initialQuestion}) {
@@ -126,6 +126,7 @@ class _MainScreenState extends State<MainScreen> {
                 initialQuestion: q,
               ),
             ),
+            const ProfileScreen(isTab: true),
           ],
         ),
       ),
@@ -153,6 +154,11 @@ class _MainScreenState extends State<MainScreen> {
         'label': _locale.tr('myPath'),
         'icon': PhosphorIconsRegular.trendUp,
         'activeIcon': PhosphorIconsBold.trendUp,
+      },
+      {
+        'label': _locale.tr('profile'),
+        'icon': PhosphorIconsRegular.userCircle,
+        'activeIcon': PhosphorIconsFill.userCircle,
       },
     ];
 
@@ -186,7 +192,7 @@ class _MainScreenState extends State<MainScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: isSelected ? AppColors.brandPrimary : Colors.transparent,
                         borderRadius: AppRadius.rPill,
@@ -195,15 +201,17 @@ class _MainScreenState extends State<MainScreen> {
                         isSelected
                             ? (tab['activeIcon'] as IconData)
                             : (tab['icon'] as IconData),
-                        size: 22,
+                        size: 21,
                         color: isSelected ? AppColors.textPrimary : AppColors.textTertiary,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       tab['label'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.caption.copyWith(
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                         color: isSelected ? AppColors.textPrimary : AppColors.textTertiary,
                       ),

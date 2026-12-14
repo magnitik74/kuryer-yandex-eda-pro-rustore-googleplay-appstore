@@ -89,56 +89,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _confirmLogout() async {
-    HapticFeedback.mediumImpact();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.r20),
-        title: Text(
-          _locale.tr('logoutTitle'),
-          style: AppTypography.headingM.copyWith(color: AppColors.textPrimary),
-        ),
-        content: Text(
-          _locale.tr('logoutDesc'),
-          style: AppTypography.bodyM,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              _locale.tr('cancel'),
-              style: AppTypography.bodyM.copyWith(color: AppColors.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.brandPrimary,
-              foregroundColor: AppColors.textPrimary,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: AppRadius.r12),
-            ),
-            child: Text(
-              _locale.tr('logoutBtn'),
-              style: AppTypography.button.copyWith(color: AppColors.textPrimary),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      await _locale.logout();
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainScreen()),
-        (route) => false,
-      );
-    }
-  }
-
   Future<void> _confirmDeleteAccount() async {
     HapticFeedback.mediumImpact();
     final confirmed = await showDialog<bool>(
@@ -591,46 +541,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 16),
 
-              // Account Actions: Logout & Delete
+              // Data Management: Full local + server wipe (FZ-152 / Store Compliance)
               Container(
                 decoration: BoxDecoration(
                   color: AppColors.surfaceCard,
                   borderRadius: AppRadius.r16,
                   boxShadow: AppShadows.xs,
                 ),
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(
-                        PhosphorIcons.signOut,
-                        color: AppColors.textPrimary,
-                        size: 20,
-                      ),
-                      title: Text(
-                        _locale.tr('logoutTitle'),
-                        style: AppTypography.bodyM.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.textTertiary),
-                      onTap: _confirmLogout,
+                child: ListTile(
+                  leading: const Icon(
+                    PhosphorIcons.trash,
+                    color: AppColors.feedbackError,
+                    size: 20,
+                  ),
+                  title: Text(
+                    _locale.tr('deleteAccount'),
+                    style: AppTypography.bodyM.copyWith(
+                      color: AppColors.feedbackError,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const Divider(height: 1, indent: 56, color: AppColors.bgSecondary),
-                    ListTile(
-                      leading: const Icon(
-                        PhosphorIcons.trash,
-                        color: AppColors.feedbackError,
-                        size: 20,
-                      ),
-                      title: Text(
-                        _locale.tr('deleteAccount'),
-                        style: AppTypography.bodyM.copyWith(
-                          color: AppColors.feedbackError,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.feedbackError),
-                      onTap: _confirmDeleteAccount,
-                    ),
-                  ],
+                  ),
+                  trailing: const Icon(PhosphorIcons.caretRight, size: 16, color: AppColors.feedbackError),
+                  onTap: _confirmDeleteAccount,
                 ),
               ),
               const SizedBox(height: 24),

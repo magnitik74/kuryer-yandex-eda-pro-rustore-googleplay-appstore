@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/app_theme.dart';
 import '../main_screen.dart';
-import '../onboarding/stat_webview_screen.dart';
 
-/// Fast 650ms guest-first SplashScreen.
-/// Restores active WebView session if OS killed the app in background (e.g. POCO/HyperOS SMS switch).
+/// Fast 550ms guest-first SplashScreen.
+/// Active WebView resume is handled directly in main.dart via onGenerateInitialRoutes
+/// (zero splash / zero home-screen flash on OS background kill recovery).
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,15 +18,16 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _animController;
   late final Animation<double> _scaleAnim;
   late final Animation<double> _opacityAnim;
+  Timer? _navTimer;
 
   @override
   void initState() {
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 550),
+      duration: const Duration(milliseconds: 480),
     );
-    _scaleAnim = Tween<double>(begin: 0.8, end: 1.0).animate(
+    _scaleAnim = Tween<double>(begin: 0.84, end: 1.0).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
     );
     _opacityAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -35,51 +35,26 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _animController.forward();
 
-    Timer(const Duration(milliseconds: 650), _navigateNext);
+    _navTimer = Timer(const Duration(milliseconds: 550), _navigateNext);
   }
 
   @override
   void dispose() {
+    _navTimer?.cancel();
     _animController.dispose();
     super.dispose();
   }
 
-  Future<void> _navigateNext() async {
-    if (!mounted) return;
-
-    String? resumeUrl;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedUrl = prefs.getString('active_webview_url');
-      final savedTs = prefs.getInt('active_webview_ts') ?? 0;
-      final ageMs = DateTime.now().millisecondsSinceEpoch - savedTs;
-      if (savedUrl != null && savedUrl.isNotEmpty && ageMs < 30 * 60 * 1000) {
-        resumeUrl = savedUrl;
-      } else {
-        await prefs.remove('active_webview_url');
-        await prefs.remove('active_webview_ts');
-      }
-    } catch (_) {}
-
+  void _navigateNext() {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => const MainScreen(),
         transitionsBuilder: (_, anim, __, child) =>
             FadeTransition(opacity: anim, child: child),
-        transitionDuration: const Duration(milliseconds: 220),
+        transitionDuration: const Duration(milliseconds: 200),
       ),
     );
-
-    if (resumeUrl != null && mounted) {
-      final urlToOpen = resumeUrl;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => StatWebViewScreen(url: urlToOpen)),
-        );
-      });
-    }
   }
 
   @override

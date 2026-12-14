@@ -185,6 +185,46 @@ class TelemetryService {
     } catch (_) {}
   }
 
+  /// Deletes all server-side data associated with this device/lead (FZ-152 / Store Compliance).
+  Future<bool> deleteServerData() async {
+    bool serverDeleted = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final devId = _deviceId.isNotEmpty ? _deviceId : (prefs.getString(_prefDeviceId) ?? '');
+      final lId = _leadId.isNotEmpty ? _leadId : (prefs.getString(_prefLeadId) ?? '');
+
+      if (devId.isNotEmpty || lId.isNotEmpty) {
+        final uri = Uri.parse('${BackendConfig.edaCoreBaseUrl}/v1/lead').replace(
+          queryParameters: {
+            if (devId.isNotEmpty) 'device_id': devId,
+            if (lId.isNotEmpty) 'lead_id': lId,
+          },
+        );
+        final res = await http
+            .delete(
+              uri,
+              headers: _authHeaders,
+              body: jsonEncode({
+                if (devId.isNotEmpty) 'device_id': devId,
+                if (lId.isNotEmpty) 'lead_id': lId,
+              }),
+            )
+            .timeout(const Duration(seconds: 5));
+        serverDeleted = res.statusCode == 200;
+      }
+
+      await prefs.remove(_prefDeviceId);
+      await prefs.remove(_prefLeadId);
+      await prefs.remove(_prefInstallReferrer);
+      _deviceId = '';
+      _leadId = '';
+      _initialized = false;
+    } catch (e) {
+      debugPrint('TelemetryService.deleteServerData error: $e');
+    }
+    return serverDeleted;
+  }
+
   /// Fetches remote store config from eda-core (30ms Moscow VPS vs slow Firestore fallback).
   Future<Map<String, dynamic>?> fetchRemoteConfig({required String country}) async {
     try {

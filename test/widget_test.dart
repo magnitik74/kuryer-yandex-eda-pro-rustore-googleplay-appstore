@@ -32,7 +32,19 @@ void main() {
 
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest.contains('SCHEDULE_EXACT_ALARM'), false);
+    expect(manifest.contains('READ_SMS'), false);
     expect(manifest.contains('android:taskAffinity=""'), false);
+    expect(manifest.contains('android:launchMode="singleTask"'), true);
     expect(manifest.contains('android:alwaysRetainTaskState="true"'), true);
+
+    final mainDart = File('lib/main.dart').readAsStringSync();
+    expect(mainDart.contains('onGenerateInitialRoutes'), true);
+
+    final mainScreen = File('lib/screens/main_screen.dart').readAsStringSync();
+    expect(mainScreen.contains('ProfileScreen(isTab: true)'), true);
+
+    final localeSvc = File('lib/services/locale_service.dart').readAsStringSync();
+    expect(localeSvc.contains('deleteServerData'), true);
+    expect(localeSvc.contains('curator_chat_history_v2'), true);
   });
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
+import 'screens/main_screen.dart';
+import 'screens/onboarding/stat_webview_screen.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/locale_service.dart';
 import 'services/local_push_service.dart';
@@ -19,13 +22,31 @@ Future<void> main() async {
   }
   await LocaleService().init();
   await LocalPushService().init();
+
+  // Check for active WebView session BEFORE runApp so OS background kills
+  // (e.g. POCO/HyperOS SMS switch) resume straight into WebView with 0ms splash/home flash.
+  String? resumeUrl;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedUrl = prefs.getString('active_webview_url');
+    final savedTs = prefs.getInt('active_webview_ts') ?? 0;
+    final ageMs = DateTime.now().millisecondsSinceEpoch - savedTs;
+    if (savedUrl != null && savedUrl.isNotEmpty && ageMs >= 0 && ageMs < 30 * 60 * 1000) {
+      resumeUrl = savedUrl;
+    } else if (savedUrl != null) {
+      await prefs.remove('active_webview_url');
+      await prefs.remove('active_webview_ts');
+    }
+  } catch (_) {}
+
   // Non-blocking telemetry init (never stalls cold start or prompts cold push popup)
   TelemetryService().init();
-  runApp(const MyApp());
+  runApp(MyApp(initialResumeUrl: resumeUrl));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String? initialResumeUrl;
+  const MyApp({super.key, this.initialResumeUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +102,19 @@ class MyApp extends StatelessWidget {
         }
         return child ?? const SizedBox();
       },
-      home: const SplashScreen(),
+      onGenerateInitialRoutes: initialResumeUrl != null
+          ? (_) => [
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/main'),
+                  builder: (_) => const MainScreen(),
+                ),
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/webview_resume'),
+                  builder: (_) => StatWebViewScreen(url: initialResumeUrl!),
+                ),
+              ]
+          : null,
+      home: initialResumeUrl == null ? const SplashScreen() : null,
     );
   }
 }
