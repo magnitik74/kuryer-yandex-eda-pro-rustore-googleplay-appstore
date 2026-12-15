@@ -207,20 +207,6 @@ class LocaleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setCourierType(String type) async {
-    _courierType = type;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('courier_type', type);
-    notifyListeners();
-  }
-
-  Future<void> completeOnboarding() async {
-    _hasCompletedOnboarding = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('onboarding_completed', true);
-    notifyListeners();
-  }
-
   Future<void> syncLeadStatusFromServer() async {
     final data = await TelemetryService().fetchLeadStatus();
     if (data == null) return;

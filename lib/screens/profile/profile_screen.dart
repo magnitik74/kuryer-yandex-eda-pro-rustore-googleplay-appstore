@@ -660,7 +660,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 ListTile(
                   title: const Text('Debug: Тестовый пуш'),
-                  onTap: () => LocalPushService().sendTestNotification(),
+                  onTap: () => LocalPushService().sendWelcomeNotification(),
                 ),
                 ListTile(
                   title: const Text('Debug: Тест оценки'),
