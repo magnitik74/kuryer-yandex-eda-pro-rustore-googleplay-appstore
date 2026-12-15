@@ -49,16 +49,16 @@ void main() {
     expect(localeSvc.contains('syncLeadStatusFromServer'), true);
 
     const v51Assets = [
-      'assets/v51/onb_1_courier.jpg',
-      'assets/v51/onb_2_fleet.jpg',
-      'assets/v51/hero_eda_box.png',
-      'assets/v51/icon_start.png',
-      'assets/v51/icon_calendar.png',
-      'assets/v51/icon_wallet.png',
-      'assets/v51/mode_auto.png',
-      'assets/v51/mode_bike.png',
-      'assets/v51/mode_walk.png',
-      'assets/v51/mode_scooter.png',
+      'assets/v51/onb_1_courier.webp',
+      'assets/v51/onb_2_fleet.webp',
+      'assets/v51/hero_eda_box.webp',
+      'assets/v51/icon_start.webp',
+      'assets/v51/icon_calendar.webp',
+      'assets/v51/icon_wallet.webp',
+      'assets/v51/mode_auto.webp',
+      'assets/v51/mode_bike.webp',
+      'assets/v51/mode_walk.webp',
+      'assets/v51/mode_scooter.webp',
     ];
     for (final a in v51Assets) {
       expect(File(a).existsSync(), true, reason: 'Missing v5.1 asset: $a');

@@ -106,12 +106,12 @@ class _OnboardingV51ScreenState extends State<OnboardingV51Screen> {
                 onPageChanged: (i) => setState(() => _page = i),
                 children: [
                   _buildVisualSlide(
-                    assetPath: 'assets/v51/onb_1_courier.jpg',
+                    assetPath: 'assets/v51/onb_1_courier.webp',
                     title: 'Подключаем к сервису доставки Еда',
                     subtitle: 'Доставляйте заказы из ресторанов и кафе рядом с домом — опыт не нужен',
                   ),
                   _buildVisualSlide(
-                    assetPath: 'assets/v51/onb_2_fleet.jpg',
+                    assetPath: 'assets/v51/onb_2_fleet.webp',
                     title: 'Пешком, на вело, электро или авто',
                     subtitle: 'Выбирайте свой район и свободные слоты от 2 часов в день',
                   ),
@@ -227,7 +227,7 @@ class _OnboardingV51ScreenState extends State<OnboardingV51Screen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 168, maxWidth: 168),
                 child: Image.asset(
-                  'assets/v51/hero_eda_box.png',
+                  'assets/v51/hero_eda_box.webp',
                   fit: BoxFit.contain,
                 ),
               ),
@@ -243,19 +243,19 @@ class _OnboardingV51ScreenState extends State<OnboardingV51Screen> {
             child: const Column(
               children: [
                 _ConditionRow(
-                  iconAsset: 'assets/v51/icon_start.png',
+                  iconAsset: 'assets/v51/icon_start.webp',
                   title: 'Быстрый старт',
                   subtitle: 'Заполнение анкеты занимает 3 минуты',
                 ),
                 SizedBox(height: 14),
                 _ConditionRow(
-                  iconAsset: 'assets/v51/icon_calendar.png',
+                  iconAsset: 'assets/v51/icon_calendar.webp',
                   title: 'Свободное расписание',
                   subtitle: 'Слоты от 2 часов в вашем районе',
                 ),
                 SizedBox(height: 14),
                 _ConditionRow(
-                  iconAsset: 'assets/v51/icon_wallet.png',
+                  iconAsset: 'assets/v51/icon_wallet.webp',
                   title: 'Выплаты каждый день',
                   subtitle: 'И 100% чаевых от клиентов',
                 ),

@@ -407,7 +407,7 @@ class _ProfileDialogState extends State<ProfileDialog> {
               child: Text(
                 l['label']!,
                 style: TextStyle(
-                  fontFamily: 'MontFamily',
+                  fontFamily: 'GolosText',
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: isSelected ? AppColors.textPrimary : AppColors.textTertiary,

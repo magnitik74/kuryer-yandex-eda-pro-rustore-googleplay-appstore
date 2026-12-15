@@ -1,7 +1,7 @@
 name: fast_courier_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 5.1.0+94
+version: 5.1.0+95
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -41,46 +41,12 @@ flutter:
   uses-material-design: true
 
   assets:
-      - assets/app_icon.png
       - assets/app_icon_pro_eda.png
-      - assets/main_banner.png
       - assets/v51/
-      - assets/onboarding/
-      - assets/onboarding/onb_coins_100pct.png
-      - assets/onboarding/onb_timer_walk.png
-      - assets/onboarding/onb_wallet_coins.webp
-      - assets/onboarding/onb_support_24_7.png
-      - assets/onboarding/onb_phone_route.png
-      - assets/onboarding/onb_courier_uniform.png
-      - assets/onboarding/onb_coin_cursor.png
       - assets/country_config/
       - assets/config/ab_config.json
 
   fonts:
-    - family: Inter
-      fonts:
-        - asset: assets/fonts/inter_regular.ttf
-          weight: 400
-        - asset: assets/fonts/inter_medium.ttf
-          weight: 500
-        - asset: assets/fonts/inter_semibold.ttf
-          weight: 600
-        - asset: assets/fonts/inter_bold.ttf
-          weight: 700
-        - asset: assets/fonts/inter_black.ttf
-          weight: 900
-    - family: MontFamily
-      fonts:
-        - asset: assets/fonts/inter_regular.ttf
-          weight: 400
-        - asset: assets/fonts/inter_medium.ttf
-          weight: 500
-        - asset: assets/fonts/inter_semibold.ttf
-          weight: 600
-        - asset: assets/fonts/inter_bold.ttf
-          weight: 700
-        - asset: assets/fonts/inter_black.ttf
-          weight: 900
     - family: GolosText
       fonts:
         - asset: assets/fonts/golos/GolosText-VariableFont_wght.ttf

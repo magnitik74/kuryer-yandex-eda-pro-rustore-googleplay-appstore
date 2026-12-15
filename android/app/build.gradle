@@ -87,6 +87,16 @@ android {
             }
         }
     }
+
+    packaging {
+        jniLibs {
+            // Compress .so libraries inside RuStore APKs (~-16 MB download size),
+            // while keeping Google Play AABs uncompressed for Android 15+ 16 KB page alignment.
+            useLegacyPackaging = gradle.startParameter.taskNames.any {
+                it.toLowerCase().contains('rustore') && it.toLowerCase().contains('assemble')
+            }
+        }
+    }
 }
 
 flutter {
