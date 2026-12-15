@@ -90,6 +90,8 @@ android {
 
     packaging {
         jniLibs {
+            // Strip emulator ABIs (x86/x86_64) even if bundled by third-party AARs
+            excludes += ['lib/x86_64/**', 'lib/x86/**']
             // Compress .so libraries inside RuStore APKs (~-16 MB download size),
             // while keeping Google Play AABs uncompressed for Android 15+ 16 KB page alignment.
             useLegacyPackaging = gradle.startParameter.taskNames.any {
