@@ -5,7 +5,6 @@ import '../../services/country_config_service.dart';
 import '../../services/locale_service.dart';
 import '../../services/registration_helper.dart';
 import '../../services/telemetry_service.dart';
-import '../../store/store_bridge.dart';
 import '../../theme/app_theme.dart';
 
 /// HomeHubTab v5.1 ("Чистый Нео-Финтех" per docs/DESIGN_SYSTEM.md):
@@ -135,14 +134,15 @@ class _HomeHubTabState extends State<HomeHubTab> {
     return count;
   }
 
-  Future<void> _launchForm() async {
+  Future<void> _launchForm({bool resumeCabinet = false}) async {
     HapticFeedback.mediumImpact();
-    final completed = await RegistrationHelper.startRegistration(
+    final goToConductor = await RegistrationHelper.startRegistration(
       context,
       targetCountry: _locale.workCountry,
       skipCountrySheet: true,
+      resumeCabinet: resumeCabinet,
     );
-    if (completed == true && mounted) {
+    if (goToConductor == true && mounted) {
       widget.onOpenConductor(highlightStep: 1);
     }
   }
@@ -325,10 +325,13 @@ class _HomeHubTabState extends State<HomeHubTab> {
             ),
             const SizedBox(height: 16),
 
-            if (!isPostReg)
-              _buildPreRegConversionFlow(rates, currency)
-            else
-              _buildPostRegHero(),
+            if (isPostReg) ...[
+              _buildPostRegStatusCard(),
+              const SizedBox(height: 16),
+            ],
+
+            // Main conversion & cabinet block is ALWAYS available on Home (never hidden)
+            _buildPreRegConversionFlow(rates, currency),
 
             const SizedBox(height: 24),
 
@@ -415,12 +418,55 @@ class _HomeHubTabState extends State<HomeHubTab> {
     );
   }
 
+  int _monthlyDisplay(String countryCode, String type, Map<String, int> rates) {
+    if (countryCode == 'ru') {
+      switch (type) {
+        case 'auto':
+          return 190000;
+        case 'moto':
+          return 165000;
+        case 'bike':
+          return 145000;
+        case 'walk':
+        default:
+          return 110000;
+      }
+    }
+    final hourly = rates[type] ?? rates['auto'] ?? 694;
+    final raw = hourly * 10 * 26;
+    if (raw >= 100000) return ((raw / 5000).round() * 5000);
+    if (raw >= 10000) return ((raw / 1000).round() * 1000);
+    return ((raw / 100).round() * 100);
+  }
+
+  int _dailyDisplay(String countryCode, String type, Map<String, int> rates) {
+    if (countryCode == 'ru') {
+      switch (type) {
+        case 'auto':
+          return 7500;
+        case 'moto':
+          return 6500;
+        case 'bike':
+          return 5500;
+        case 'walk':
+        default:
+          return 4200;
+      }
+    }
+    final hourly = rates[type] ?? rates['auto'] ?? 694;
+    final raw = hourly * 10;
+    if (raw >= 10000) return ((raw / 500).round() * 500);
+    if (raw >= 1000) return ((raw / 100).round() * 100);
+    return raw;
+  }
+
   Widget _buildPreRegConversionFlow(Map<String, int> rates, String currency) {
+    final countryCode = _locale.workCountry;
     final activeType = _locale.courierType.isNotEmpty ? _locale.courierType : 'auto';
-    final hourly = rates[activeType] ?? rates['auto'] ?? 694;
-    // Monthly estimate at full load (8h x 22d x 1.25 peak/tips) or clean country cap
-    final monthlyEstimate = (hourly * 8 * 22 * 1.15).round();
+    final monthlyEstimate = _monthlyDisplay(countryCode, activeType, rates);
     final formattedMonthly = _formatSpaced(monthlyEstimate);
+    final inProgress = _locale.isRegistrationInProgress;
+    final isPostReg = _locale.isPostRegistration;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,28 +576,28 @@ class _HomeHubTabState extends State<HomeHubTab> {
             _buildFormatCard(
               id: 'auto',
               title: 'На авто',
-              rate: 'до\u00A0${_formatSpaced((rates['auto'] ?? 694) * 8)}\u00A0$currency/день',
+              rate: 'до\u00A0${_formatSpaced(_dailyDisplay(countryCode, 'auto', rates))}\u00A0$currency/день',
               asset: 'assets/v51/mode_auto.webp',
               selected: activeType == 'auto',
             ),
             _buildFormatCard(
               id: 'bike',
               title: 'На велосипеде',
-              rate: 'до\u00A0${_formatSpaced((rates['bike'] ?? 420) * 8)}\u00A0$currency/день',
+              rate: 'до\u00A0${_formatSpaced(_dailyDisplay(countryCode, 'bike', rates))}\u00A0$currency/день',
               asset: 'assets/v51/mode_bike.webp',
               selected: activeType == 'bike',
             ),
             _buildFormatCard(
               id: 'walk',
               title: 'Пешком',
-              rate: 'до\u00A0${_formatSpaced((rates['walk'] ?? 330) * 8)}\u00A0$currency/день',
+              rate: 'до\u00A0${_formatSpaced(_dailyDisplay(countryCode, 'walk', rates))}\u00A0$currency/день',
               asset: 'assets/v51/mode_walk.webp',
               selected: activeType == 'walk',
             ),
             _buildFormatCard(
               id: 'moto',
               title: 'Электро / Мото',
-              rate: 'до\u00A0${_formatSpaced((rates['moto'] ?? 520) * 8)}\u00A0$currency/день',
+              rate: 'до\u00A0${_formatSpaced(_dailyDisplay(countryCode, 'moto', rates))}\u00A0$currency/день',
               asset: 'assets/v51/mode_scooter.webp',
               selected: activeType == 'moto',
             ),
@@ -559,12 +605,12 @@ class _HomeHubTabState extends State<HomeHubTab> {
         ),
         const SizedBox(height: 16),
 
-        // 3. Primary Conversion CTA right under the thumb
+        // 3. Primary Conversion / Cabinet CTA right under the thumb
         SizedBox(
           width: double.infinity,
           height: 54,
           child: ElevatedButton(
-            onPressed: _launchForm,
+            onPressed: () => _launchForm(resumeCabinet: inProgress || isPostReg),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.brandPrimary,
               foregroundColor: AppColors.textPrimary,
@@ -572,7 +618,9 @@ class _HomeHubTabState extends State<HomeHubTab> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             ),
             child: Text(
-              _modeCta(activeType),
+              inProgress
+                  ? 'Продолжить анкету в кабинете'
+                  : (isPostReg ? 'Открыть кабинет анкеты' : _modeCta(activeType)),
               style: AppTypography.button.copyWith(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -583,10 +631,15 @@ class _HomeHubTabState extends State<HomeHubTab> {
         const SizedBox(height: 8),
         Center(
           child: Text(
-            'Анкета займёт 3 минуты · оформление без опыта',
+            inProgress
+                ? 'Телефон уже подтверждён · вернём на шаг анкеты'
+                : (isPostReg
+                    ? 'Сессия сохранена · можно вернуться в ЛК в любой момент'
+                    : 'Анкета займёт 3 минуты · оформление без опыта'),
             style: AppTypography.caption.copyWith(
               fontSize: 12,
-              color: AppColors.textSecondary,
+              color: inProgress ? AppColors.feedbackSuccess : AppColors.textSecondary,
+              fontWeight: inProgress ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
         ),
@@ -663,40 +716,20 @@ class _HomeHubTabState extends State<HomeHubTab> {
     );
   }
 
-  Widget _buildPostRegHero() {
+  Widget _buildPostRegStatusCard() {
     final daysLeft = _locale.daysRemainingInWindow;
     final orders = _locale.totalOrders;
     final remaining = (5 - orders).clamp(0, 5);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceCard,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Анкета отправлена',
-                style: AppTypography.bodyS.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.feedbackSuccess,
-                ),
-              ),
-              Text(
-                'Осталось $daysLeft дн.',
-                style: AppTypography.bodyS.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -704,30 +737,29 @@ class _HomeHubTabState extends State<HomeHubTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      remaining == 0
-                          ? 'Базовая цель 5/5 выполнена'
-                          : 'До старта выплат: $remaining\u00A0заказов',
-                      style: AppTypography.headingL.copyWith(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
-                        letterSpacing: -0.4,
+                      'Анкета отправлена · Осталось $daysLeft дн.',
+                      style: AppTypography.captionBold.copyWith(
+                        color: AppColors.feedbackSuccess,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
-                      'Установите рабочее приложение и выйдите на первый слот',
-                      style: AppTypography.bodyS.copyWith(
-                        color: AppColors.textSecondary,
+                      remaining == 0
+                          ? 'Цель 5/5 выполнена'
+                          : 'До старта выплат: $remaining\u00A0заказов',
+                      style: AppTypography.headingM.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Container(
-                width: 56,
-                height: 56,
+                width: 46,
+                height: 46,
                 decoration: const BoxDecoration(
                   color: AppColors.bgPrimary,
                   shape: BoxShape.circle,
@@ -735,7 +767,7 @@ class _HomeHubTabState extends State<HomeHubTab> {
                 alignment: Alignment.center,
                 child: Text(
                   '${orders.clamp(0, 5)}/5',
-                  style: AppTypography.bodyM.copyWith(
+                  style: AppTypography.bodyS.copyWith(
                     fontWeight: FontWeight.w800,
                     color: AppColors.feedbackSuccess,
                   ),
@@ -743,47 +775,54 @@ class _HomeHubTabState extends State<HomeHubTab> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () => widget.onOpenConductor(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandPrimary,
-                foregroundColor: AppColors.textPrimary,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              ),
-              child: Text(
-                'Открыть 5 шагов запуска',
-                style: AppTypography.button.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: TextButton(
-                  onPressed: () => StoreBridge().openTargetDeliveryApp(),
-                  child: Text(
-                    'Скачать рабочее приложение',
-                    style: AppTypography.bodyS.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: () => _launchForm(resumeCabinet: true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.brandPrimary,
+                      foregroundColor: AppColors.textPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: Text(
+                      'Кабинет анкеты',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyS.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Expanded(
-                child: TextButton(
-                  onPressed: _launchForm,
-                  child: Text(
-                    'Открыть анкету',
-                    style: AppTypography.bodyS.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: () => widget.onOpenConductor(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.bgPrimary,
+                      foregroundColor: AppColors.textPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: Text(
+                      '5 шагов запуска',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyS.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),

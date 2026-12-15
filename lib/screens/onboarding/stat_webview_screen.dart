@@ -364,15 +364,15 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
     return 'webview_sms';
   }
 
-  Future<void> _confirmAndClose() async {
+  Future<void> _confirmAndClose({bool goToConductor = false}) async {
     final elapsed = DateTime.now().difference(_openedAt).inSeconds;
-    if (elapsed > 15 && !_isOnDownloadQrStep && mounted) {
+    if (elapsed > 15 && !_isOnDownloadQrStep && !goToConductor && mounted) {
       final shouldExit = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Закрыть анкету?'),
+          title: const Text('Свернуть анкету?'),
           content: const Text(
-            'Если вы ещё вводите данные или ждёте SMS, лучше остаться на экране. Закрыть анкету сейчас?',
+            'Сессия и введённые данные сохранятся — вы сможете вернуться в кабинет анкеты с главного экрана в любой момент.',
           ),
           actions: [
             TextButton(
@@ -385,12 +385,24 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
                 backgroundColor: AppColors.brandPrimary,
                 foregroundColor: Colors.black,
               ),
-              child: const Text('Закрыть'),
+              child: const Text('На главную'),
             ),
           ],
         ),
       );
       if (shouldExit != true) return;
+    }
+
+    // Flush cookies & remember cabinet URL so user can re-enter their Yandex cabinet anytime
+    await SmsConsentService().flushCookies();
+    if (_currentUrl.isNotEmpty) {
+      try {
+        final uri = Uri.parse(_currentUrl);
+        if (uri.scheme == 'https' && uri.host.contains('eda.yandex')) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('last_cabinet_url', _currentUrl);
+        }
+      } catch (_) {}
     }
 
     await _clearActiveUrl();
@@ -399,7 +411,7 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
       RatingService().requestVictoryReview();
     }
     if (mounted) {
-      Navigator.of(context).pop(_isOnDownloadQrStep);
+      Navigator.of(context).pop(goToConductor);
     }
   }
 
@@ -691,7 +703,7 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton(
-                          onPressed: _confirmAndClose,
+                          onPressed: () => _confirmAndClose(goToConductor: true),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.textPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 12),

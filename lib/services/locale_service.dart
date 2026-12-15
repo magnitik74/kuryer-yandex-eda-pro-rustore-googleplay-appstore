@@ -44,10 +44,13 @@ class LocaleService extends ChangeNotifier {
   int get totalOrders => _totalOrders;
 
   bool get isPostRegistration =>
-      _leadWebViewStage == 'personal_data' ||
-      _leadWebViewStage == 'courier_type' ||
       _leadWebViewStage == 'download_qr' ||
       _regCompletedAtMs > 0;
+
+  bool get isRegistrationInProgress =>
+      !isPostRegistration &&
+      (_leadWebViewStage == 'personal_data' ||
+          _leadWebViewStage == 'courier_type');
 
   bool get isProfileCreated => _hasRegisteredCabinet || (_userName.isNotEmpty && _userPhone.isNotEmpty);
 
@@ -348,6 +351,7 @@ class LocaleService extends ChangeNotifier {
       'curator_chat_history_v2',
       'active_webview_url',
       'active_webview_ts',
+      'last_cabinet_url',
       'rating_prompt_shown_v5',
     ];
     for (final k in keysToRemove) {

@@ -32,11 +32,13 @@ class RegistrationHelper {
   }
 
   /// Launches the registration WebView in 1 tap (no country sheet wall, no review wall).
-  /// Returns true when user completes the form up to /download-application-qr.
+  /// When [resumeCabinet] is true and a saved Yandex cabinet URL exists for the same country,
+  /// reopens that exact step with persisted cookies so the candidate can continue seamlessly.
   static Future<bool> startRegistration(
     BuildContext context, {
     String? targetCountry,
     bool skipCountrySheet = true,
+    bool resumeCabinet = false,
   }) async {
     if (_isOpening) return false;
     _isOpening = true;
@@ -114,6 +116,20 @@ class RegistrationHelper {
 
       if (url.isEmpty) {
         url = getDefaultRefUrl(countryRefCode);
+      }
+
+      // If resuming an active Yandex cabinet session for the same country domain, restore last URL
+      if (resumeCabinet && testValue == 0) {
+        final savedCabinet = prefs.getString('last_cabinet_url') ?? '';
+        if (savedCabinet.isNotEmpty) {
+          try {
+            final savedUri = Uri.parse(savedCabinet);
+            final expectedHost = Uri.parse(url).host;
+            if (savedUri.scheme == 'https' && savedUri.host == expectedHost) {
+              url = savedCabinet;
+            }
+          } catch (_) {}
+        }
       }
 
       // Append UI language matching reg.eda.yandex.* supported locales
