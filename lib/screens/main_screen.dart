@@ -36,6 +36,7 @@ class _MainScreenState extends State<MainScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await LocalPushService().requestPermissions();
       await FcmService().init();
+      LocaleService().syncLeadStatusFromServer();
     });
   }
 
@@ -167,9 +168,11 @@ class _MainScreenState extends State<MainScreen> {
         top: 8,
         bottom: 8 + MediaQuery.of(context).padding.bottom,
       ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: AppShadows.top,
+      decoration: const BoxDecoration(
+        color: AppColors.bgPrimary,
+        border: Border(
+          top: BorderSide(color: AppColors.borderDefault, width: 1),
+        ),
       ),
       child: Row(
         children: List.generate(tabs.length, (idx) {

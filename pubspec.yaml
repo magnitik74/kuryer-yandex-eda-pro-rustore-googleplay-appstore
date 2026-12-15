@@ -1,7 +1,7 @@
 name: fast_courier_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 5.0.0+93
+version: 5.1.0+94
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -44,6 +44,7 @@ flutter:
       - assets/app_icon.png
       - assets/app_icon_pro_eda.png
       - assets/main_banner.png
+      - assets/v51/
       - assets/onboarding/
       - assets/onboarding/onb_coins_100pct.png
       - assets/onboarding/onb_timer_walk.png

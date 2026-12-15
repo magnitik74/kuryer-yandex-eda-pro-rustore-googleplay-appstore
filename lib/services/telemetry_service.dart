@@ -225,6 +225,27 @@ class TelemetryService {
     return serverDeleted;
   }
 
+  /// Fetches live lead status (orders, days_left, lk_status) from eda-core VPS.
+  Future<Map<String, dynamic>?> fetchLeadStatus() async {
+    await init();
+    if (_leadId.isEmpty && _deviceId.isEmpty) return null;
+    try {
+      final uri = Uri.parse('${BackendConfig.edaCoreBaseUrl}/v1/lead/status').replace(
+        queryParameters: {
+          if (_leadId.isNotEmpty) 'lead_id': _leadId,
+          if (_deviceId.isNotEmpty) 'device_id': _deviceId,
+        },
+      );
+      final res = await http.get(uri, headers: _authHeaders).timeout(const Duration(seconds: 3));
+      if (res.statusCode == 200) {
+        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('TelemetryService.fetchLeadStatus fallback: $e');
+    }
+    return null;
+  }
+
   /// Fetches remote store config from eda-core (30ms Moscow VPS vs slow Firestore fallback).
   Future<Map<String, dynamic>?> fetchRemoteConfig({required String country}) async {
     try {

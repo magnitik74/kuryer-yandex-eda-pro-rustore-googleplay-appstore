@@ -1,7 +1,6 @@
 import 'package:country_flags/country_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../services/country_config_service.dart';
 import '../../services/locale_service.dart';
 import '../../services/registration_helper.dart';
@@ -9,6 +8,13 @@ import '../../services/telemetry_service.dart';
 import '../../store/store_bridge.dart';
 import '../../theme/app_theme.dart';
 
+/// HomeHubTab v5.1 ("Чистый Нео-Финтех" per docs/DESIGN_SYSTEM.md):
+/// - Pure white #FFFFFF canvas, flat tonal #F5F3EF Bento surfaces, zero emojis, zero clutter pills
+/// - Top-down conversion flow fitting 1 screen:
+///   1) Compact Live Income card + transparent 3D Eda box
+///   2) Interactive 2x2 Transport Bento with transparent 3D renders
+///   3) Primary #FFD600 CTA directly under the thumb
+///   4) Calm FAQ accordion below the fold
 class HomeHubTab extends StatefulWidget {
   final VoidCallback onOpenProfile;
   final void Function({String? stepContext, String? initialQuestion}) onOpenAssistant;
@@ -27,13 +33,14 @@ class HomeHubTab extends StatefulWidget {
 
 class _HomeHubTabState extends State<HomeHubTab> {
   final LocaleService _locale = LocaleService();
+  final Set<int> _expandedFaq = <int>{};
 
   static const _countries = [
-    {'code': 'ru', 'flag': 'RU', 'name': 'Россия', 'income': 'до 190 000 ₽/мес'},
-    {'code': 'kz', 'flag': 'KZ', 'name': 'Казахстан', 'income': 'до 650 000 ₸/мес'},
-    {'code': 'uz', 'flag': 'UZ', 'name': 'Узбекистан', 'income': 'до 13.8 млн сум/мес'},
-    {'code': 'kg', 'flag': 'KG', 'name': 'Кыргызстан', 'income': 'до 120 000 сом/мес'},
-    {'code': 'by', 'flag': 'BY', 'name': 'Беларусь', 'income': 'до 4 500 BYN/мес'},
+    {'code': 'ru', 'flag': 'RU', 'name': 'Россия', 'income': 'до\u00A0190\u00A0000\u00A0₽/мес'},
+    {'code': 'kz', 'flag': 'KZ', 'name': 'Казахстан', 'income': 'до\u00A0650\u00A0000\u00A0₸/мес'},
+    {'code': 'uz', 'flag': 'UZ', 'name': 'Узбекистан', 'income': 'до\u00A013.8\u00A0млн\u00A0сум/мес'},
+    {'code': 'kg', 'flag': 'KG', 'name': 'Кыргызстан', 'income': 'до\u00A0120\u00A0000\u00A0сом/мес'},
+    {'code': 'by', 'flag': 'BY', 'name': 'Беларусь', 'income': 'до\u00A04\u00A0500\u00A0BYN/мес'},
   ];
 
   static const _languages = [
@@ -42,6 +49,21 @@ class _HomeHubTabState extends State<HomeHubTab> {
     {'code': 'kg', 'label': 'Кыргызча'},
     {'code': 'kz', 'label': 'Қазақша'},
     {'code': 'tg', 'label': 'Тоҷикӣ'},
+  ];
+
+  static const _faqItems = [
+    {
+      'q': 'Какие документы нужны для старта?',
+      'a': 'Для граждан РФ достаточно паспорта (18+) и статуса самозанятого в приложении «Мой налог». Для граждан ЕАЭС — паспорт, регистрация и миграционная карта.',
+    },
+    {
+      'q': 'Можно ли совмещать с учёбой или работой?',
+      'a': 'Да — вы сами выбираете свободные слоты от 2 часов в удобном районе и можете выходить только по вечерам или выходным.',
+    },
+    {
+      'q': 'Как быстро приходят первые выплаты?',
+      'a': 'При статусе самозанятого выплаты поступают ежедневно на вашу банковскую карту, а чаевые от клиентов зачисляются в полном объёме.',
+    },
   ];
 
   @override
@@ -65,7 +87,56 @@ class _HomeHubTabState extends State<HomeHubTab> {
         orElse: () => _countries.first,
       );
 
+  String _formatSpaced(num value) {
+    final s = value.round().toString();
+    final buf = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) {
+        buf.write('\u00A0');
+      }
+      buf.write(s[i]);
+    }
+    return buf.toString();
+  }
+
+  String _modeLabel(String type) {
+    switch (type) {
+      case 'auto':
+        return 'на авто';
+      case 'bike':
+        return 'на велосипеде';
+      case 'moto':
+        return 'на электро';
+      case 'walk':
+      default:
+        return 'пешком';
+    }
+  }
+
+  String _modeCta(String type) {
+    switch (type) {
+      case 'auto':
+        return 'Стать курьером на авто';
+      case 'bike':
+        return 'Стать велокурьером';
+      case 'moto':
+        return 'Стать курьером на электро';
+      case 'walk':
+      default:
+        return 'Стать пешим курьером';
+    }
+  }
+
+  int _conductorDoneCount() {
+    int count = 0;
+    for (int step = 1; step <= 5; step++) {
+      if (_locale.isConductorStepDone(step)) count++;
+    }
+    return count;
+  }
+
   Future<void> _launchForm() async {
+    HapticFeedback.mediumImpact();
     final completed = await RegistrationHelper.startRegistration(
       context,
       targetCountry: _locale.workCountry,
@@ -76,11 +147,17 @@ class _HomeHubTabState extends State<HomeHubTab> {
     }
   }
 
+  void _selectFormat(String fmt) {
+    HapticFeedback.selectionClick();
+    _locale.setCourierType(fmt);
+    TelemetryService().trackEvent('format_selected', {'format': fmt});
+  }
+
   void _showCountryAndLangSheet() {
     HapticFeedback.selectionClick();
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bgPrimary,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -92,30 +169,34 @@ class _HomeHubTabState extends State<HomeHubTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Страна доставок',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: AppTypography.headingM.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
               ..._countries.map((c) {
                 final selected = c['code'] == _locale.workCountry;
                 return ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                   leading: CountryFlag.fromCountryCode(
                     c['flag']!,
-                    height: 22,
-                    width: 30,
+                    height: 20,
+                    width: 28,
                     shape: const RoundedRectangle(4),
                   ),
                   title: Text(
                     c['name']!,
-                    style: TextStyle(
+                    style: AppTypography.bodyM.copyWith(
+                      color: AppColors.textPrimary,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                  subtitle: Text(c['income']!, style: const TextStyle(fontSize: 12)),
+                  subtitle: Text(
+                    c['income']!,
+                    style: AppTypography.bodyS.copyWith(color: AppColors.textSecondary),
+                  ),
                   trailing: selected
-                      ? const Icon(Icons.check_circle, color: AppColors.feedbackSuccess)
+                      ? const Icon(Icons.check_circle, color: AppColors.feedbackSuccess, size: 20)
                       : null,
                   onTap: () async {
                     await _locale.setWorkCountry(c['code']!);
@@ -124,10 +205,10 @@ class _HomeHubTabState extends State<HomeHubTab> {
                   },
                 );
               }),
-              const Divider(height: 22),
-              const Text(
+              const Divider(height: 22, color: AppColors.borderDefault),
+              Text(
                 'Язык интерфейса и анкеты',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                style: AppTypography.headingS.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -139,89 +220,14 @@ class _HomeHubTabState extends State<HomeHubTab> {
                     label: Text(l['label']!),
                     selected: active,
                     selectedColor: AppColors.brandPrimary,
+                    backgroundColor: AppColors.surfaceCard,
+                    side: BorderSide.none,
                     onSelected: (_) async {
                       await _locale.setLanguage(l['code']!);
                       if (ctx.mounted) Navigator.pop(ctx);
                     },
                   );
                 }).toList(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openFormatSheet({
-    required String key,
-    required String title,
-    required String dailyEstimate,
-    required String hint,
-  }) {
-    HapticFeedback.lightImpact();
-    _locale.setCourierType(key);
-    TelemetryService().trackEvent('format_card_tapped', {'format': key});
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text(
-                dailyEstimate,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.feedbackSuccess,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                hint,
-                style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _launchForm();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.brandPrimary,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                  child: Text('Оформиться — $title →'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    widget.onOpenAssistant(
-                      stepContext: 'home_format_$key',
-                      initialQuestion: 'Расскажи про условия для формата: $title',
-                    );
-                  },
-                  child: const Text('Спросить наставника →'),
-                ),
               ),
             ],
           ),
@@ -237,204 +243,422 @@ class _HomeHubTabState extends State<HomeHubTab> {
     final currency = cfg.currency(_locale.workCountry);
     final rates = cfg.rates(_locale.workCountry);
     final isPostReg = _locale.isPostRegistration;
+    final doneSteps = _conductorDoneCount();
+    final currentStep = (doneSteps + 1).clamp(1, 5);
 
     return Scaffold(
-      backgroundColor: AppColors.bgWarm,
+      backgroundColor: AppColors.bgPrimary,
       body: SafeArea(
         child: ListView(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
           children: [
-            // Top bar: Country/Language selector pill + Profile avatar
+            // Top Bar: clean tonal region selector + subtle step indicator
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 InkWell(
                   onTap: _showCountryAndLangSheet,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE7E6DF)),
+                      color: AppColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         CountryFlag.fromCountryCode(
                           country['flag']!,
-                          height: 16,
-                          width: 22,
+                          height: 14,
+                          width: 20,
                           shape: const RoundedRectangle(3),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           country['name']!,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          style: AppTypography.bodyS.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: AppColors.textSecondary,
+                        ),
                       ],
                     ),
                   ),
                 ),
-                GestureDetector(
-                  onTap: widget.onOpenProfile,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.brandPrimarySurface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.brandPrimary, width: 1.8),
+                InkWell(
+                  onTap: () => widget.onOpenConductor(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppColors.feedbackSuccess,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Шаг $currentStep из 5',
+                          style: AppTypography.bodyS.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    child: const Icon(PhosphorIconsRegular.user, size: 20, color: AppColors.textPrimary),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
-            // Dual-mode Hero Card
-            if (!isPostReg) _buildPreRegHero(country) else _buildPostRegHero(),
+            if (!isPostReg)
+              _buildPreRegConversionFlow(rates, currency)
+            else
+              _buildPostRegHero(),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
+
+            // Below the fold: calm FAQ accordion
             Text(
-              _locale.tr('chooseFormatHeading'),
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _locale.tr('chooseFormatSubClean'),
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              'Отвечаем на вопросы',
+              style: AppTypography.headingM.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
             ),
             const SizedBox(height: 12),
-
-            // 2x2 Grid of 4 distinct courier formats (Walk fixed from 'bike' -> 'walk'!)
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.18,
-              children: [
-                _buildFormatTile(
-                  icon: PhosphorIconsRegular.car,
-                  title: 'На авто',
-                  rate: 'до ${(rates['auto'] ?? 694) * 8} $currency/день',
-                  badge: 'Макс. доход',
-                  onTap: () => _openFormatSheet(
-                    key: 'auto',
-                    title: 'На автомобиле',
-                    dailyEstimate: 'до ${(rates['auto'] ?? 694) * 8} $currency за 8 часов',
-                    hint: 'Быстрые крупные заказы, компенсация дальних поездок и комфортный старт в любую погоду.',
+            ...List.generate(_faqItems.length, (i) {
+              final item = _faqItems[i];
+              final isOpen = _expandedFaq.contains(i);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        if (isOpen) {
+                          _expandedFaq.remove(i);
+                        } else {
+                          _expandedFaq.add(i);
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(18),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item['q']!,
+                                  style: AppTypography.bodyM.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              AnimatedRotation(
+                                turns: isOpen ? 0.5 : 0.0,
+                                duration: const Duration(milliseconds: 180),
+                                child: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 20,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (isOpen) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              item['a']!,
+                              style: AppTypography.bodyS.copyWith(
+                                height: 1.42,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                _buildFormatTile(
-                  icon: PhosphorIconsRegular.bicycle,
-                  title: 'На велосипеде',
-                  rate: 'до ${(rates['bike'] ?? 420) * 8} $currency/день',
-                  badge: 'Больше заказов',
-                  onTap: () => _openFormatSheet(
-                    key: 'bike',
-                    title: 'На велосипеде',
-                    dailyEstimate: 'до ${(rates['bike'] ?? 420) * 8} $currency за 8 часов',
-                    hint: 'Выше скорость на коротких дистанциях без пробок. В анкете выберите «На велосипеде».',
-                  ),
-                ),
-                _buildFormatTile(
-                  icon: PhosphorIconsRegular.sneakerMove,
-                  title: 'Пешком',
-                  rate: 'до ${(rates['walk'] ?? 330) * 8} $currency/день',
-                  badge: 'Лёгкий старт',
-                  onTap: () => _openFormatSheet(
-                    key: 'walk',
-                    title: 'Пешком',
-                    dailyEstimate: 'до ${(rates['walk'] ?? 330) * 8} $currency за 8 часов',
-                    hint: 'Не нужен транспорт: доставляйте заказы рядом с домом или в центре города.',
-                  ),
-                ),
-                _buildFormatTile(
-                  icon: PhosphorIconsRegular.moped,
-                  title: 'Мото / Электро',
-                  rate: 'до ${(rates['moto'] ?? 520) * 8} $currency/день',
-                  badge: 'Без пробок',
-                  onTap: () => _openFormatSheet(
-                    key: 'moto',
-                    title: 'Мото / Электровело',
-                    dailyEstimate: 'до ${(rates['moto'] ?? 520) * 8} $currency за 8 часов',
-                    hint: 'В официальной анкете на шаге типа доставки выберите «На велосипеде» (для электровело) или «На автомобиле» (для мото).',
-                  ),
-                ),
-              ],
-            ),
+              );
+            }),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPreRegHero(Map<String, String> country) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFEAE9E2)),
-        boxShadow: AppShadows.xs,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF8D6),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              'Доход: ${country['income']}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
+  Widget _buildPreRegConversionFlow(Map<String, int> rates, String currency) {
+    final activeType = _locale.courierType.isNotEmpty ? _locale.courierType : 'auto';
+    final hourly = rates[activeType] ?? rates['auto'] ?? 694;
+    // Monthly estimate at full load (8h x 22d x 1.25 peak/tips) or clean country cap
+    final monthlyEstimate = (hourly * 8 * 22 * 1.15).round();
+    final formattedMonthly = _formatSpaced(monthlyEstimate);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. Live Income Summary Bento (no button inside — gaze flows down to format -> CTA)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(24),
           ),
-          const SizedBox(height: 12),
-          Text(
-            _locale.tr('heroTitlePre'),
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.2),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            '• Выбирайте удобные слоты и район\n'
-            '• Выплаты на карту и чаевые от клиентов\n'
-            '• Проводник поможет выйти на первые 5–100 заказов',
-            style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _launchForm,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandPrimary,
-                foregroundColor: Colors.black,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Доставка Еда · ${_modeLabel(activeType)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyS.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'до\u00A0$formattedMonthly\u00A0$currency',
+                        maxLines: 1,
+                        style: AppTypography.display.copyWith(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.9,
+                          height: 1.05,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'в месяц и 100% чаевых',
+                      maxLines: 1,
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Text(_locale.tr('heroCtaPre')),
-            ),
+              const SizedBox(width: 8),
+              Image.asset(
+                'assets/v51/hero_eda_box.png',
+                width: 88,
+                height: 88,
+                fit: BoxFit.contain,
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Center(
+        ),
+        const SizedBox(height: 18),
+
+        // 2. Interactive 2x2 Format Bento
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              'Как удобно доставлять?',
+              style: AppTypography.headingM.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => widget.onOpenAssistant(
+                stepContext: 'choose_format',
+                initialQuestion: 'Какой формат доставки выгоднее выбрать?',
+              ),
+              child: Text(
+                'Совет наставника',
+                style: AppTypography.bodyS.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.24,
+          children: [
+            _buildFormatCard(
+              id: 'auto',
+              title: 'На авто',
+              rate: 'до\u00A0${_formatSpaced((rates['auto'] ?? 694) * 8)}\u00A0$currency/день',
+              asset: 'assets/v51/mode_auto.png',
+              selected: activeType == 'auto',
+            ),
+            _buildFormatCard(
+              id: 'bike',
+              title: 'На велосипеде',
+              rate: 'до\u00A0${_formatSpaced((rates['bike'] ?? 420) * 8)}\u00A0$currency/день',
+              asset: 'assets/v51/mode_bike.png',
+              selected: activeType == 'bike',
+            ),
+            _buildFormatCard(
+              id: 'walk',
+              title: 'Пешком',
+              rate: 'до\u00A0${_formatSpaced((rates['walk'] ?? 330) * 8)}\u00A0$currency/день',
+              asset: 'assets/v51/mode_walk.png',
+              selected: activeType == 'walk',
+            ),
+            _buildFormatCard(
+              id: 'moto',
+              title: 'Электро / Мото',
+              rate: 'до\u00A0${_formatSpaced((rates['moto'] ?? 520) * 8)}\u00A0$currency/день',
+              asset: 'assets/v51/mode_scooter.png',
+              selected: activeType == 'moto',
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // 3. Primary Conversion CTA right under the thumb
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: ElevatedButton(
+            onPressed: _launchForm,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.brandPrimary,
+              foregroundColor: AppColors.textPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            ),
             child: Text(
-              _locale.tr('heroSmsNote'),
-              style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+              _modeCta(activeType),
+              style: AppTypography.button.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-        ],
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Text(
+            'Анкета займёт 3 минуты · оформление без опыта',
+            style: AppTypography.caption.copyWith(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormatCard({
+    required String id,
+    required String title,
+    required String rate,
+    required String asset,
+    required bool selected,
+  }) {
+    return InkWell(
+      onTap: () => _selectFormat(id),
+      borderRadius: BorderRadius.circular(22),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.fromLTRB(14, 14, 10, 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.surfaceSelected : AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? AppColors.textPrimary : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyM.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    rate,
+                    maxLines: 1,
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.bottomRight,
+              child: Image.asset(
+                asset,
+                width: 68,
+                height: 58,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -442,15 +666,13 @@ class _HomeHubTabState extends State<HomeHubTab> {
   Widget _buildPostRegHero() {
     final daysLeft = _locale.daysRemainingInWindow;
     final orders = _locale.totalOrders;
-    final progress = (orders / 50.0).clamp(0.05, 1.0);
+    final remaining = (5 - orders).clamp(0, 5);
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.brandPrimary, width: 1.6),
-        boxShadow: AppShadows.xs,
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,125 +680,117 @@ class _HomeHubTabState extends State<HomeHubTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Ваш запуск (окно 20 дней)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(10),
+              Text(
+                'Анкета отправлена',
+                style: AppTypography.bodyS.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.feedbackSuccess,
                 ),
+              ),
+              Text(
+                'Осталось $daysLeft дн.',
+                style: AppTypography.bodyS.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      remaining == 0
+                          ? 'Базовая цель 5/5 выполнена'
+                          : 'До старта выплат: $remaining\u00A0заказов',
+                      style: AppTypography.headingL.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Установите рабочее приложение и выйдите на первый слот',
+                      style: AppTypography.bodyS.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.bgPrimary,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
                 child: Text(
-                  'Осталось $daysLeft дн.',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                  '${orders.clamp(0, 5)}/5',
+                  style: AppTypography.bodyM.copyWith(
+                    fontWeight: FontWeight.w800,
                     color: AppColors.feedbackSuccess,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            orders == 0 ? 'Анкета отправлена! Следующий шаг — установка приложения' : 'Выполнено доставок: $orders / 100',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.25),
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: const Color(0xFFF1F0EA),
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.brandPrimary),
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
+            height: 52,
             child: ElevatedButton(
               onPressed: () => widget.onOpenConductor(),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.brandPrimary,
-                foregroundColor: Colors.black,
+                foregroundColor: AppColors.textPrimary,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
               ),
-              child: const Text('Открыть 5 шагов до первых заказов →'),
+              child: Text(
+                'Открыть 5 шагов запуска',
+                style: AppTypography.button.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              TextButton(
-                onPressed: () => StoreBridge().openTargetDeliveryApp(),
-                child: const Text('Скачать рабочее приложение', style: TextStyle(fontSize: 12)),
+              Expanded(
+                child: TextButton(
+                  onPressed: () => StoreBridge().openTargetDeliveryApp(),
+                  child: Text(
+                    'Скачать рабочее приложение',
+                    style: AppTypography.bodyS.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
               ),
-              TextButton(
-                onPressed: _launchForm,
-                child: const Text('Открыть анкету снова', style: TextStyle(fontSize: 12)),
+              Expanded(
+                child: TextButton(
+                  onPressed: _launchForm,
+                  child: Text(
+                    'Открыть анкету',
+                    style: AppTypography.bodyS.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildFormatTile({
-    required IconData icon,
-    required String title,
-    required String rate,
-    required String badge,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFEAE9E2)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, size: 24, color: AppColors.textPrimary),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF6F5EF),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(badge, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(
-                  rate,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.feedbackSuccess),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }

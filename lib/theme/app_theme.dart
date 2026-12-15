@@ -4,58 +4,60 @@ import 'package:google_fonts/google_fonts.dart';
 /// Design tokens for "Курьер PRO Еда"
 /// Directly mapped from design_tokens/courier_pro_tokens.json
 class AppColors {
-  // Brand
-  static const Color brandPrimary = Color(0xFFFCE000);
-  static const Color brandPrimaryPressed = Color(0xFFE8CC00);
-  static const Color brandPrimaryMuted = Color(0xFFFFF9CC);
-  static const Color brandPrimarySurface = Color(0xFFFFFBE6);
+  // Brand (Design System v5.1 — Clean Neo-Fintech)
+  static const Color brandPrimary = Color(0xFFFFD600);
+  static const Color brandPrimaryPressed = Color(0xFFF2C800);
+  static const Color brandPrimaryMuted = Color(0xFFFFF8D1);
+  static const Color brandPrimarySurface = Color(0xFFFFFDF2);
 
-  // Backgrounds
+  // Backgrounds & Tonal Surfaces
   static const Color bgPrimary = Color(0xFFFFFFFF);
-  static const Color bgSecondary = Color(0xFFF6F5F3);
-  static const Color bgTertiary = Color(0xFFEBEBEB);
-  static const Color bgMap = Color(0xFFF0EDE8);
-  static const Color bgWarm = Color(0xFFF8F6F2);
+  static const Color bgSecondary = Color(0xFFFFFFFF);
+  static const Color bgTertiary = Color(0xFFEDEAE3);
+  static const Color bgMap = Color(0xFFF5F3EF);
+  static const Color bgWarm = Color(0xFFFFFFFF);
 
   // Surface
-  static const Color surfaceCard = Color(0xFFFFFFFF);
-  static const Color surfaceCardWarm = Color(0xFFF4F1EA);
-  static const Color surfaceChip = Color(0xFFF6F5F3);
-  static const Color surfaceInput = Color(0xFFF6F5F3);
+  static const Color surfaceCard = Color(0xFFF5F3EF);
+  static const Color surfaceCardWarm = Color(0xFFF5F3EF);
+  static const Color surfacePressed = Color(0xFFEDEAE3);
+  static const Color surfaceSelected = Color(0xFFFFFDF2);
+  static const Color surfaceChip = Color(0xFFF5F3EF);
+  static const Color surfaceInput = Color(0xFFFFFFFF);
 
   // Text
-  static const Color textPrimary = Color(0xFF21201F);
-  static const Color textDarkWarm = Color(0xFF201E1C);
-  static const Color textMutedWarm = Color(0xFF78746D);
-  static const Color textSecondary = Color(0xFF6D6B69);
-  static const Color textTertiary = Color(0xFF9E9B98);
+  static const Color textPrimary = Color(0xFF1F1714);
+  static const Color textDarkWarm = Color(0xFF1F1714);
+  static const Color textMutedWarm = Color(0xFF6E6762);
+  static const Color textSecondary = Color(0xFF6E6762);
+  static const Color textTertiary = Color(0xFF9E9791);
   static const Color textInverse = Color(0xFFFFFFFF);
-  static const Color textOnPrimary = Color(0xFF21201F);
+  static const Color textOnPrimary = Color(0xFF1F1714);
   static const Color textLink = Color(0xFF007AFF);
 
   // Borders & Dividers
-  static const Color borderDefault = Color(0xFFE8E6E3);
-  static const Color borderStrong = Color(0xFFD4D2CF);
+  static const Color borderDefault = Color(0xFFECEAE4);
+  static const Color borderStrong = Color(0xFFDAD5CC);
 
   // Chips & Segmented Selectors
-  static const Color chipDark = Color(0xFF211F1D);
+  static const Color chipDark = Color(0xFF1F1714);
   static const Color chipLight = Color(0xFFFFFFFF);
-  static const Color chipBorder = Color(0xFFE5E2DA);
+  static const Color chipBorder = Color(0xFFECEAE4);
 
   // Slider track
-  static const Color sliderTrackInactive = Color(0xFFE8E5DD);
-  static const Color sliderTrackActive = Color(0xFFFCE000);
+  static const Color sliderTrackInactive = Color(0xFFECE9E2);
+  static const Color sliderTrackActive = Color(0xFFFFD600);
 
   // Feedback
-  static const Color feedbackSuccess = Color(0xFF00B341);
-  static const Color feedbackSuccessLight = Color(0xFFE6F9ED);
-  static const Color feedbackError = Color(0xFFF5222D);
+  static const Color feedbackSuccess = Color(0xFF009E52);
+  static const Color feedbackSuccessLight = Color(0xFFE8F7EF);
+  static const Color feedbackError = Color(0xFFD93025);
   static const Color feedbackErrorLight = Color(0xFFFFF1F0);
   static const Color feedbackWarning = Color(0xFFFF8800);
 
-  // Toggle Switches (Clean minimal style)
-  static const Color toggleTrackOn = Color(0xFFFCE000);
-  static const Color toggleTrackOff = Color(0xFFD4D2CF);
+  // Toggle Switches
+  static const Color toggleTrackOn = Color(0xFFFFD600);
+  static const Color toggleTrackOff = Color(0xFFDAD5CC);
   static const Color toggleThumb = Color(0xFFFFFFFF);
 }
 

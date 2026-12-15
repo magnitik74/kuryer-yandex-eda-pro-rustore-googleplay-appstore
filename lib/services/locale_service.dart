@@ -49,6 +49,8 @@ class LocaleService extends ChangeNotifier {
       _leadWebViewStage == 'download_qr' ||
       _regCompletedAtMs > 0;
 
+  bool get isProfileCreated => _hasRegisteredCabinet || (_userName.isNotEmpty && _userPhone.isNotEmpty);
+
   int get daysRemainingInWindow {
     if (_regCompletedAtMs <= 0) return 20;
     final elapsedDays =
@@ -205,6 +207,47 @@ class LocaleService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setCourierType(String type) async {
+    _courierType = type;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('courier_type', type);
+    notifyListeners();
+  }
+
+  Future<void> completeOnboarding() async {
+    _hasCompletedOnboarding = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_completed', true);
+    notifyListeners();
+  }
+
+  Future<void> syncLeadStatusFromServer() async {
+    final data = await TelemetryService().fetchLeadStatus();
+    if (data == null) return;
+    bool changed = false;
+    final prefs = await SharedPreferences.getInstance();
+
+    final serverOrders = (data['orders_count'] as num?)?.toInt();
+    if (serverOrders != null && serverOrders > _totalOrders) {
+      _totalOrders = serverOrders;
+      await prefs.setInt('diary_total_orders', _totalOrders);
+      changed = true;
+    }
+
+    final stage = data['webview_stage']?.toString();
+    if (stage != null && stage.isNotEmpty && stage != 'not_started' && _leadWebViewStage == 'not_started') {
+      _leadWebViewStage = stage;
+      await prefs.setString('lead_webview_stage', stage);
+      if (_regCompletedAtMs == 0) {
+        _regCompletedAtMs = DateTime.now().millisecondsSinceEpoch;
+        await prefs.setInt('reg_completed_at_ms', _regCompletedAtMs);
+      }
+      changed = true;
+    }
+
+    if (changed) notifyListeners();
+  }
+
   Future<void> updateProfile({
     required String name,
     required String phone,
@@ -216,6 +259,7 @@ class LocaleService extends ChangeNotifier {
     _userPhone = phone;
     _phoneDialCode = dialCode;
     _workCountry = country;
+    _hasRegisteredCabinet = name.isNotEmpty && phone.isNotEmpty;
     if (courierType != null) {
       _courierType = courierType;
     }
@@ -226,6 +270,7 @@ class LocaleService extends ChangeNotifier {
     await prefs.setString('phone_dial_code', dialCode);
     await prefs.setString('work_country', country);
     await prefs.setString('countryId', country);
+    await prefs.setBool('cabinet_registered', _hasRegisteredCabinet);
     if (courierType != null) {
       await prefs.setString('courier_type', courierType);
     }

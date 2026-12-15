@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../services/locale_service.dart';
 import '../../theme/app_theme.dart';
 import '../main_screen.dart';
+import '../onboarding/onboarding_v51_screen.dart';
 
 /// Fast 550ms guest-first SplashScreen.
 /// Active WebView resume is handled directly in main.dart via onGenerateInitialRoutes
@@ -47,9 +49,12 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _navigateNext() {
     if (!mounted) return;
+    final Widget nextScreen = LocaleService().hasCompletedOnboarding
+        ? const MainScreen()
+        : const OnboardingV51Screen();
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const MainScreen(),
+        pageBuilder: (_, __, ___) => nextScreen,
         transitionsBuilder: (_, anim, __, child) =>
             FadeTransition(opacity: anim, child: child),
         transitionDuration: const Duration(milliseconds: 200),
