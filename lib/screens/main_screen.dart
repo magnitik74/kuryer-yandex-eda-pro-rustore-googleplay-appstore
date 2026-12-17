@@ -23,6 +23,7 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   final LocaleService _locale = LocaleService();
   late int _selectedTab;
+  late final List<bool> _mountedTabs;
   String? _chatStepContext;
   String? _chatInitialQuestion;
   int? _conductorHighlightStep;
@@ -31,6 +32,7 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab;
+    _mountedTabs = List<bool>.generate(5, (i) => i == _selectedTab);
     _locale.addListener(_onLocaleChanged);
     TelemetryService().trackEvent('app_main_opened');
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -50,17 +52,23 @@ class _MainScreenState extends State<MainScreen> {
     if (mounted) setState(() {});
   }
 
+  void _selectTab(int idx) {
+    setState(() {
+      _mountedTabs[idx] = true;
+      _selectedTab = idx;
+    });
+  }
+
   void _openProfile() {
     HapticFeedback.selectionClick();
-    setState(() {
-      _selectedTab = 4;
-    });
+    _selectTab(4);
   }
 
   void _openAssistant({String? stepContext, String? initialQuestion}) {
     setState(() {
       _chatStepContext = stepContext;
       _chatInitialQuestion = initialQuestion;
+      _mountedTabs[1] = true;
       _selectedTab = 1;
     });
   }
@@ -68,6 +76,7 @@ class _MainScreenState extends State<MainScreen> {
   void _openConductor({int? highlightStep}) {
     setState(() {
       _conductorHighlightStep = highlightStep;
+      _mountedTabs[3] = true;
       _selectedTab = 3;
     });
   }
@@ -102,32 +111,42 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bgSecondary,
-      bottomNavigationBar: isKeyboardOpen ? null : _buildBottomNavBar(),
+      bottomNavigationBar: isKeyboardOpen ? null : RepaintBoundary(child: _buildBottomNavBar()),
       body: SafeArea(
         child: IndexedStack(
           index: _selectedTab,
           children: [
-            HomeHubTab(
-              onOpenProfile: _openProfile,
-              onOpenAssistant: _openAssistant,
-              onOpenConductor: _openConductor,
-            ),
-            CuratorTab(
-              onOpenProfile: _openProfile,
-              stepContext: _chatStepContext,
-              initialQuestion: _chatInitialQuestion,
-              onActionRequested: _handleChatAction,
-            ),
-            IncomeCalculatorTab(onOpenProfile: _openProfile),
-            RoadmapTab(
-              onOpenProfile: _openProfile,
-              highlightStep: _conductorHighlightStep,
-              onAskAssistant: (stepCtx, q) => _openAssistant(
-                stepContext: stepCtx,
-                initialQuestion: q,
-              ),
-            ),
-            const ProfileScreen(isTab: true),
+            _mountedTabs[0]
+                ? HomeHubTab(
+                    onOpenProfile: _openProfile,
+                    onOpenAssistant: _openAssistant,
+                    onOpenConductor: _openConductor,
+                  )
+                : const SizedBox.shrink(),
+            _mountedTabs[1]
+                ? CuratorTab(
+                    onOpenProfile: _openProfile,
+                    stepContext: _chatStepContext,
+                    initialQuestion: _chatInitialQuestion,
+                    onActionRequested: _handleChatAction,
+                  )
+                : const SizedBox.shrink(),
+            _mountedTabs[2]
+                ? IncomeCalculatorTab(onOpenProfile: _openProfile)
+                : const SizedBox.shrink(),
+            _mountedTabs[3]
+                ? RoadmapTab(
+                    onOpenProfile: _openProfile,
+                    highlightStep: _conductorHighlightStep,
+                    onAskAssistant: (stepCtx, q) => _openAssistant(
+                      stepContext: stepCtx,
+                      initialQuestion: q,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+            _mountedTabs[4]
+                ? const ProfileScreen(isTab: true)
+                : const SizedBox.shrink(),
           ],
         ),
       ),
@@ -183,9 +202,7 @@ class _MainScreenState extends State<MainScreen> {
             child: InkWell(
               onTap: () {
                 HapticFeedback.selectionClick();
-                setState(() {
-                  _selectedTab = idx;
-                });
+                _selectTab(idx);
               },
               splashColor: Colors.transparent,
               highlightColor: Colors.transparent,

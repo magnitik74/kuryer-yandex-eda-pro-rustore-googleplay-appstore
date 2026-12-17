@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Design tokens for "Курьер PRO Еда"
 /// Directly mapped from design_tokens/courier_pro_tokens.json
@@ -120,10 +119,11 @@ class AppShadows {
 }
 
 class AppTypography {
-  static const String fontFamily = 'Golos Text';
+  static const String fontFamily = 'GolosText';
 
-  // Card Header (Yandex Go style: bold, tight letter spacing, lowercase)
-  static TextStyle get cardHeader => GoogleFonts.golosText(
+  // Card Header (Clean Neo-Fintech: bold, tight letter spacing)
+  static const TextStyle cardHeader = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 22,
     height: 26 / 22,
     fontWeight: FontWeight.w800,
@@ -132,7 +132,8 @@ class AppTypography {
   );
 
   // Card Subtitle (soft muted warm tone)
-  static TextStyle get cardSubtitle => GoogleFonts.golosText(
+  static const TextStyle cardSubtitle = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 14,
     height: 19 / 14,
     fontWeight: FontWeight.w400,
@@ -140,8 +141,9 @@ class AppTypography {
     color: AppColors.textMutedWarm,
   );
 
-  // Massive Income Display Number (108 000 ₽ / 250 000 ₽)
-  static TextStyle get incomeDisplay => GoogleFonts.golosText(
+  // Massive Income Display Number (190 000 ₽)
+  static const TextStyle incomeDisplay = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 38,
     height: 42 / 38,
     fontWeight: FontWeight.w900,
@@ -150,7 +152,8 @@ class AppTypography {
   );
 
   // Chip Label for selectors (авто, вело, пеший)
-  static TextStyle get chipLabel => GoogleFonts.golosText(
+  static const TextStyle chipLabel = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 14,
     height: 18 / 14,
     fontWeight: FontWeight.w600,
@@ -158,7 +161,8 @@ class AppTypography {
   );
 
   // Display (34 / 40 w700)
-  static TextStyle get display => GoogleFonts.golosText(
+  static const TextStyle display = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 34,
     height: 40 / 34,
     fontWeight: FontWeight.w700,
@@ -167,7 +171,8 @@ class AppTypography {
   );
 
   // Heading XL (28 / 34 w700)
-  static TextStyle get headingXL => GoogleFonts.golosText(
+  static const TextStyle headingXL = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 28,
     height: 34 / 28,
     fontWeight: FontWeight.w700,
@@ -176,7 +181,8 @@ class AppTypography {
   );
 
   // Heading L (22 / 28 w700)
-  static TextStyle get headingL => GoogleFonts.golosText(
+  static const TextStyle headingL = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 22,
     height: 28 / 22,
     fontWeight: FontWeight.w700,
@@ -185,7 +191,8 @@ class AppTypography {
   );
 
   // Heading M (18 / 24 w600)
-  static TextStyle get headingM => GoogleFonts.golosText(
+  static const TextStyle headingM = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 18,
     height: 24 / 18,
     fontWeight: FontWeight.w600,
@@ -194,7 +201,8 @@ class AppTypography {
   );
 
   // Heading S (16 / 22 w600)
-  static TextStyle get headingS => GoogleFonts.golosText(
+  static const TextStyle headingS = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 16,
     height: 22 / 16,
     fontWeight: FontWeight.w600,
@@ -203,7 +211,8 @@ class AppTypography {
   );
 
   // Body L (16 / 22 w400)
-  static TextStyle get bodyL => GoogleFonts.golosText(
+  static const TextStyle bodyL = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 16,
     height: 22 / 16,
     fontWeight: FontWeight.w400,
@@ -212,7 +221,8 @@ class AppTypography {
   );
 
   // Body M (14 / 20 w400)
-  static TextStyle get bodyM => GoogleFonts.golosText(
+  static const TextStyle bodyM = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 14,
     height: 20 / 14,
     fontWeight: FontWeight.w400,
@@ -221,7 +231,8 @@ class AppTypography {
   );
 
   // Body S (13 / 18 w400)
-  static TextStyle get bodyS => GoogleFonts.golosText(
+  static const TextStyle bodyS = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 13,
     height: 18 / 13,
     fontWeight: FontWeight.w400,
@@ -230,7 +241,8 @@ class AppTypography {
   );
 
   // Caption (12 / 16 w400)
-  static TextStyle get caption => GoogleFonts.golosText(
+  static const TextStyle caption = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 12,
     height: 16 / 12,
     fontWeight: FontWeight.w400,
@@ -239,7 +251,8 @@ class AppTypography {
   );
 
   // Caption Bold (12 / 16 w600)
-  static TextStyle get captionBold => GoogleFonts.golosText(
+  static const TextStyle captionBold = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 12,
     height: 16 / 12,
     fontWeight: FontWeight.w600,
@@ -248,7 +261,8 @@ class AppTypography {
   );
 
   // Button (16 / 22 w700)
-  static TextStyle get button => GoogleFonts.golosText(
+  static const TextStyle button = TextStyle(
+    fontFamily: fontFamily,
     fontSize: 16,
     height: 22 / 16,
     fontWeight: FontWeight.w700,

@@ -1,7 +1,7 @@
 name: fast_courier_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 5.1.0+96
+version: 5.1.0+97
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -26,7 +26,6 @@ dependencies:
   flutter_local_notifications: ^17.2.4
   timezone: ^0.9.4
   country_flags: ^3.2.0
-  google_fonts: ^6.3.2
   phosphoricons_flutter: any
   device_info_plus: ^10.1.0
   appmetrica_plugin: ^3.0.0

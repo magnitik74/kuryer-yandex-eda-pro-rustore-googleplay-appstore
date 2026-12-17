@@ -250,7 +250,7 @@ class _HomeHubTabState extends State<HomeHubTab> {
       backgroundColor: AppColors.bgPrimary,
       body: SafeArea(
         child: ListView(
-          physics: const BouncingScrollPhysics(),
+          physics: const ClampingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
           children: [
             // Top Bar: clean tonal region selector + subtle step indicator
@@ -527,6 +527,8 @@ class _HomeHubTabState extends State<HomeHubTab> {
                 'assets/v51/hero_eda_box.webp',
                 width: 88,
                 height: 88,
+                cacheWidth: 264,
+                filterQuality: FilterQuality.medium,
                 fit: BoxFit.contain,
               ),
             ],
@@ -707,6 +709,8 @@ class _HomeHubTabState extends State<HomeHubTab> {
                 asset,
                 width: 68,
                 height: 58,
+                cacheWidth: 204,
+                filterQuality: FilterQuality.medium,
                 fit: BoxFit.contain,
               ),
             ),
