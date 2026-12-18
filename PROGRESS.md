@@ -8,7 +8,7 @@
 
 - **Единственная рабочая папка:** `C:\Project\kuryer-yandex-eda-pro-v5.0.0`
   - Главная ветка: **`main`** (объединена с `v5.0.0`; предыдущая боевая `4.1.1+91` зафиксирована Git-тегом `v4.1.1+91` на коммите `7749c75`).
-  - Текущая проверенная версия: **`5.1.0+97`** (CI Run `50047760060` GREEN).
+  - Текущая проверенная версия: **`5.2.0+98`** (CI Run `50288056378` GREEN; RuStore `versionId: 2065039441` отправлена на модерацию с `publishType: INSTANTLY`).
   - Android `applicationId`: `fast.courier.job` | iOS `bundleId`: `com.fastjob.courier.pro.eat`.
   - ASO-тексты Google Play (5 стран) и `aso-play.js` перенесены в `aso/google_play/`.
 - **VPS (`191.217.231.15`, Москва):**
