@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import 'dart:math';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'local_push_plan.dart';
 import 'locale_service.dart';
 
 class LocalPushService {
@@ -14,14 +15,29 @@ class LocalPushService {
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
-  // Флаг для тестирования: если true, интервал будет 1 минута, иначе реальные часы.
-  static const bool kTestPushIntervals = false; 
+  static const String prefPushesEnabled = 'local_pushes_enabled';
+  static const String prefMarathonStartedAtMs = 'reg_push_campaign_started_at';
+  static const String prefPreRegScheduled = 'pre_reg_push_scheduled_v52';
+
+  // Флаг для тестирования: если true, интервал будет 1 минута, иначе реальное 20-дневное расписание.
+  static const bool kTestPushIntervals = false;
 
   bool _isInitialized = false;
+  final StreamController<String> _tapPayloadController = StreamController<String>.broadcast();
+  String? _pendingTapPayload;
+
+  Stream<String> get onNotificationTap => _tapPayloadController.stream;
+
+  /// Consumes an initial notification tap payload if the app was launched from a push.
+  String? takePendingTapPayload() {
+    final p = _pendingTapPayload;
+    _pendingTapPayload = null;
+    return p;
+  }
 
   Future<void> init() async {
     if (kIsWeb || _isInitialized) return;
-    
+
     tz.initializeTimeZones();
 
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -42,9 +58,23 @@ class LocalPushService {
     await flutterLocalNotificationsPlugin.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        // Логика по клику на пуш
+        final payload = response.payload?.trim();
+        if (payload != null && payload.isNotEmpty) {
+          _pendingTapPayload = payload;
+          _tapPayloadController.add(payload);
+        }
       },
     );
+
+    try {
+      final launchDetails = await flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails();
+      final launchPayload = launchDetails?.notificationResponse?.payload?.trim();
+      if (launchDetails?.didNotificationLaunchApp == true &&
+          launchPayload != null &&
+          launchPayload.isNotEmpty) {
+        _pendingTapPayload = launchPayload;
+      }
+    } catch (_) {}
 
     // Создание системного канала уведомлений высокой важности на Android 8+
     try {
@@ -53,8 +83,8 @@ class LocalPushService {
       if (androidImplementation != null) {
         const AndroidNotificationChannel channel = AndroidNotificationChannel(
           'funnel_channel_id',
-          'Системные уведомления',
-          description: 'Уведомления куратора о регистрации и бонусах',
+          'Напоминания о слотах',
+          description: 'Напоминания куратора о регистрации, экипировке и стартовых целях',
           importance: Importance.max,
           playSound: true,
           enableVibration: true,
@@ -97,6 +127,33 @@ class LocalPushService {
     return granted;
   }
 
+  Future<bool> isEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(prefPushesEnabled) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Enables or disables local reminders (from Profile screen toggle).
+  Future<void> setEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefPushesEnabled, enabled);
+    if (!enabled) {
+      await cancelAllNotifications();
+      return;
+    }
+    await ensureActiveCampaignScheduled();
+  }
+
+  /// Auto-stops remaining marathon pushes once candidate reaches 20+ orders.
+  Future<void> stopIfCdTargetReached(int totalOrders) async {
+    if (totalOrders >= LocalPushPlan.cdTargetOrders) {
+      await cancelAllNotifications();
+    }
+  }
+
   /// Мгновенная отправка пуша на экран без задержек (Heads-up banner)
   Future<void> showInstantPush({
     int id = 0,
@@ -109,8 +166,8 @@ class LocalPushService {
       const NotificationDetails details = NotificationDetails(
         android: AndroidNotificationDetails(
           'funnel_channel_id',
-          'Системные уведомления',
-          channelDescription: 'Уведомления куратора о регистрации и бонусах',
+          'Напоминания о слотах',
+          channelDescription: 'Напоминания куратора о регистрации, экипировке и стартовых целях',
           importance: Importance.max,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
@@ -136,21 +193,16 @@ class LocalPushService {
     }
   }
 
-  /// Приветственный пуш для гарантированной проверки доставки
+  /// Тестовый мгновенный пуш (из debug-меню Профиля)
   Future<void> sendWelcomeNotification() async {
     if (kIsWeb) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final alreadySent = prefs.getBool('has_sent_welcome_push') ?? false;
-      if (alreadySent) return;
-      await prefs.setBool('has_sent_welcome_push', true);
-
-      // Отправляем гарантированный мгновенный пуш через 2 секунды
       Future.delayed(const Duration(seconds: 2), () async {
         await showInstantPush(
           id: 999,
-          title: 'Курьер PRO Еда • Помощник',
-          body: '👋 Привет! Я твой куратор. Загляни в калькулятор, чтобы рассчитать доход в своём городе!',
+          title: 'Курьер PRO Еда',
+          body: 'Загляните в калькулятор, чтобы рассчитать доход в своём городе и выбрать удобные слоты.',
+          payload: 'open_calculator',
         );
       });
       debugPrint('LocalPushService: welcome instant push queued (+2s)');
@@ -161,221 +213,89 @@ class LocalPushService {
 
   Future<void> cancelAllNotifications() async {
     if (kIsWeb) return;
-    await flutterLocalNotificationsPlugin.cancelAll();
-  }
-
-  /// Умная цепочка фоллоу-ап пушей после перехода на регистрацию
-  /// Решает проблему 60.7% кандидатов, зависших на обучении и ошибках сети
-  Future<void> scheduleCuratorFollowUps() async {
-    if (kIsWeb) return;
-    await cancelAllNotifications();
-
-    final List<Map<String, dynamic>> followUps = [
-      {
-        'delayMinutes': kTestPushIntervals ? 1 : 30,
-        'title': 'Курьер PRO Еда • Помощник',
-        'body': '👋 Получилось отправить анкету? Если возник вопрос по фотоконтролю — напишите Помощнику в чат!',
-      },
-      {
-        'delayMinutes': kTestPushIntervals ? 2 : 180, // 3 часа
-        'title': 'Помощь с регистрацией',
-        'body': '⚠️ Ошибка входа в приложение? В 90% случаев мешает включённый VPN! Выключите VPN и повторите.',
-      },
-      {
-        'delayMinutes': kTestPushIntervals ? 3 : 1440, // 24 часа
-        'title': 'Связка с «Мой налог»',
-        'body': '📲 Не подтверждается статус? Откройте подсказку куратора: покажем, как привязать "Мой налог" за 1 минуту.',
-      },
-      {
-        'delayMinutes': kTestPushIntervals ? 4 : 4320, // 3 дня
-        'title': 'Экипировка без залога 🎒',
-        'body': 'Завершите оформление, чтобы забрать термокороб без залога в курьерском центре или ПВЗ.',
-      },
-      {
-        'delayMinutes': kTestPushIntervals ? 5 : 7200, // 5 дней
-        'title': 'Первые 5 доставок',
-        'body': 'Выйдите на удобный вечерний слот и закройте первые 5 доставок для стабильных выплат!',
-      },
-    ];
-
-    tz.TZDateTime now = tz.TZDateTime.now(tz.local);
-
-    for (int i = 0; i < followUps.length; i++) {
-      final item = followUps[i];
-      final delay = item['delayMinutes'] as int;
-      tz.TZDateTime scheduledDate = now.add(Duration(minutes: delay));
-
-      // Перенос ночных пушей (22:00 - 08:00)
-      if (!kTestPushIntervals && (scheduledDate.hour >= 22 || scheduledDate.hour < 8)) {
-        int daysToAdd = scheduledDate.hour >= 22 ? 1 : 0;
-        scheduledDate = tz.TZDateTime(
-          tz.local,
-          scheduledDate.year,
-          scheduledDate.month,
-          scheduledDate.day + daysToAdd,
-          9,
-          Random().nextInt(20),
-        );
-      }
-
-      await _scheduleNotification(
-        id: 100 + i,
-        title: item['title'] as String,
-        body: item['body'] as String,
-        scheduledDate: scheduledDate,
-      );
+    try {
+      await flutterLocalNotificationsPlugin.cancelAll();
+    } catch (e) {
+      debugPrint('LocalPushService: cancelAll error: $e');
     }
   }
 
-  /// Персональные пуши под конкретный этап воронки (1-5)
+  /// Called on MainScreen startup after push permissions:
+  /// - If CD-20 already achieved -> does nothing.
+  /// - If 20-day marathon already started -> refreshes remaining days without resetting Day 0.
+  /// - Otherwise schedules Track A (7 pre-registration pushes over 5 days).
+  Future<void> ensureActiveCampaignScheduled() async {
+    if (kIsWeb) return;
+    if (!await isEnabled()) return;
+    if (LocaleService().totalOrders >= LocalPushPlan.cdTargetOrders) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final startedMs = prefs.getInt(prefMarathonStartedAtMs) ?? 0;
+    if (startedMs > 0) {
+      await scheduleCuratorFollowUps();
+      return;
+    }
+
+    final alreadyScheduled = prefs.getBool(prefPreRegScheduled) ?? false;
+    if (alreadyScheduled) return;
+
+    await cancelAllNotifications();
+    final items = LocalPushPlan.buildPreRegistrationPlan(
+      nowLocal: DateTime.now(),
+      testFastIntervals: kTestPushIntervals,
+    );
+    await _scheduleBatch(items);
+    await prefs.setBool(prefPreRegScheduled, true);
+  }
+
+  /// Starts (or continues without resetting Day 0!) the 38-push 20-day CD-20 marathon
+  /// when the candidate taps "Оформиться".
+  Future<void> scheduleCuratorFollowUps({bool forceResetStart = false}) async {
+    if (kIsWeb) return;
+    if (!await isEnabled()) return;
+    if (LocaleService().totalOrders >= LocalPushPlan.cdTargetOrders) {
+      await cancelAllNotifications();
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    int startedMs = prefs.getInt(prefMarathonStartedAtMs) ?? 0;
+    if (forceResetStart || startedMs <= 0) {
+      startedMs = now.millisecondsSinceEpoch;
+      await prefs.setInt(prefMarathonStartedAtMs, startedMs);
+    }
+
+    await cancelAllNotifications();
+
+    final campaignStartLocal = DateTime.fromMillisecondsSinceEpoch(startedMs);
+    final items = LocalPushPlan.buildTwentyDayMarathonPlan(
+      campaignStartLocal: campaignStartLocal,
+      nowLocal: now,
+      country: LocaleService().workCountry,
+      testFastIntervals: kTestPushIntervals,
+    );
+    await _scheduleBatch(items);
+  }
+
+  /// Backwards-compatible wrapper that keeps the active 20-day marathon intact.
   Future<void> scheduleStagePushes(int stage) async {
-    if (kIsWeb) return;
-    await cancelAllNotifications();
-
-    final bool isCIS = LocaleService().workCountry != 'ru';
-    final Map<int, List<Map<String, dynamic>>> stagePlans = {
-      1: [
-        {
-          'delayMinutes': kTestPushIntervals ? 1 : 30,
-          'title': 'Курьер PRO Еда • Помощник',
-          'body': '👋 Заполнили анкету? Если возник вопрос по фотоконтролю — напишите Помощнику в чат!',
-        },
-        {
-          'delayMinutes': kTestPushIntervals ? 2 : 180,
-          'title': 'Помощь с регистрацией 📲',
-          'body': '⚠️ Ошибка при входе в Яндекс Про? В 90% случаев мешает включённый VPN! Выключите VPN и повторите.',
-        },
-      ],
-      2: isCIS
-          ? [
-              {
-                'delayMinutes': kTestPushIntervals ? 1 : 60,
-                'title': 'Звонок оператора 📞',
-                'body': 'Держите телефон под рукой: оператор позвонит для проверки анкеты и активации профиля.',
-              },
-              {
-                'delayMinutes': kTestPushIntervals ? 2 : 360,
-                'title': 'Подтверждение заявки 📲',
-                'body': 'Не пропустите звонок: оператор согласует удобный адрес курьерского центра для выдачи сумки.',
-              },
-            ]
-          : [
-              {
-                'delayMinutes': kTestPushIntervals ? 1 : 60,
-                'title': 'Связка с «Мой налог» 📲',
-                'body': 'Откройте шпаргалку: покажем, как привязать статус самозанятого за 1 минуту для выплат каждый день.',
-              },
-              {
-                'delayMinutes': kTestPushIntervals ? 2 : 360,
-                'title': 'Ежедневные выплаты 💳',
-                'body': 'Завершите подтверждение в «Мой налог», чтобы доход поступал на карту сразу после слота.',
-              },
-            ],
-      3: [
-        {
-          'delayMinutes': kTestPushIntervals ? 1 : 120,
-          'title': 'Бесплатная экипировка 🎒',
-          'body': 'Термокороб и форма ждут вас в Центре Доставки! Выдаются бесплатно и без залога.',
-        },
-        {
-          'delayMinutes': kTestPushIntervals ? 2 : 1440,
-          'title': 'Адреса центров выдачи 📍',
-          'body': 'Загляните в раздел «Мой путь»: там указаны точный адрес и часы работы вашего центра выдачи.',
-        },
-      ],
-      4: [
-        {
-          'delayMinutes': kTestPushIntervals ? 1 : 120,
-          'title': 'Горячие слоты у дома 🔥',
-          'body': 'Сейчас высокий спрос! Выйдите на слот от 2 часов в любимом районе — первый заказ самый лёгкий.',
-        },
-      ],
-      5: [
-        {
-          'delayMinutes': kTestPushIntervals ? 1 : 1440,
-          'title': 'Первые 5 доставок',
-          'body': 'Закройте первые 5 доставок в удобный пиковый слот и продолжайте до 50–100 заказов за 20 дней!',
-        },
-      ],
-    };
-
-    final items = stagePlans[stage] ?? [];
-    tz.TZDateTime now = tz.TZDateTime.now(tz.local);
-
-    for (int i = 0; i < items.length; i++) {
-      final item = items[i];
-      final delay = item['delayMinutes'] as int;
-      tz.TZDateTime scheduledDate = now.add(Duration(minutes: delay));
-
-      if (!kTestPushIntervals && (scheduledDate.hour >= 22 || scheduledDate.hour < 8)) {
-        int daysToAdd = scheduledDate.hour >= 22 ? 1 : 0;
-        scheduledDate = tz.TZDateTime(
-          tz.local,
-          scheduledDate.year,
-          scheduledDate.month,
-          scheduledDate.day + daysToAdd,
-          10,
-          0,
-        );
-      }
-
-      await _scheduleNotification(
-        id: 200 + (stage * 10) + i,
-        title: item['title'] as String,
-        body: item['body'] as String,
-        scheduledDate: scheduledDate,
-      );
-    }
+    await scheduleCuratorFollowUps();
   }
 
-  /// Стандартная воронка подогрева
-  Future<void> scheduleFunnelNotifications({int startIndex = 0}) async {
-    if (kIsWeb) return;
-    await cancelAllNotifications();
-
-    const int totalPushes = 15;
-    final List<String> texts = [
-      "Высокий спрос на доставки! Отличный момент выбрать удобный вечерний слот.",
-      "💸 Оформляйтесь и начните получать регулярные выплаты на карту.",
-      "💳 Регулярный доход. Доставляйте в своём районе и получайте выплаты на карту.",
-      "⏳ Свободное расписание: выбирайте пару часов вечером или выходные.",
-      "🚀 Начните с первых 5 доставок в удобном районе за один вечер.",
-      "🎒 Термокороб и экипировка выдаются без залога.",
-      "🚴‍♂️ Доставляйте пешком, на вело или авто. Выбирайте любимый район!",
-      "📈 Доход зависит от вас. Чем больше доставок, тем выше выплаты.",
-      "💼 Удобный формат: легко совмещать с учёбой или другими делами.",
-      "💰 Тысячи курьеров-партнёров уже на линии. Подключайтесь!"
-    ];
-
-    tz.TZDateTime now = tz.TZDateTime.now(tz.local);
-    tz.TZDateTime scheduledDate = now;
-
-    for (int i = 0; i < totalPushes; i++) {
-      if (kTestPushIntervals) {
-        scheduledDate = scheduledDate.add(const Duration(minutes: 1));
-      } else {
-        scheduledDate = scheduledDate.add(Duration(hours: (i == 0) ? 1 : 4));
-        if (scheduledDate.hour >= 22 || scheduledDate.hour < 8) {
-          int daysToAdd = scheduledDate.hour >= 22 ? 1 : 0;
-          scheduledDate = tz.TZDateTime(
-            tz.local,
-            scheduledDate.year,
-            scheduledDate.month,
-            scheduledDate.day + daysToAdd,
-            8,
-            Random().nextInt(30),
-          );
-        }
-      }
-
-      int textIndex = (startIndex + i) % texts.length;
-      String message = texts[textIndex];
-
+  Future<void> _scheduleBatch(List<ScheduledPushItem> items) async {
+    for (final item in items) {
+      // Convert true local DateTime -> exact UTC epoch instant so device timezone offset is always exact.
+      final tzFireTime = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.UTC,
+        item.localFireTime.toUtc().millisecondsSinceEpoch,
+      );
       await _scheduleNotification(
-        id: i,
-        title: "Курьер PRO Еда • Помощник",
-        body: message,
-        scheduledDate: scheduledDate,
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        payload: item.payload,
+        scheduledDate: tzFireTime,
       );
     }
   }
@@ -385,12 +305,13 @@ class LocalPushService {
     required String title,
     required String body,
     required tz.TZDateTime scheduledDate,
+    String? payload,
   }) async {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         'funnel_channel_id',
-        'Системные уведомления',
-        channelDescription: 'Уведомления куратора о регистрации и бонусах',
+        'Напоминания о слотах',
+        channelDescription: 'Напоминания куратора о регистрации, экипировке и стартовых целях',
         importance: Importance.max,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
@@ -411,6 +332,7 @@ class LocalPushService {
         body,
         scheduledDate,
         details,
+        payload: payload,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,

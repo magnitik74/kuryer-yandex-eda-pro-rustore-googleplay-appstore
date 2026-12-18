@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../services/fcm_service.dart';
 import '../services/local_push_service.dart';
 import '../services/locale_service.dart';
+import '../services/registration_helper.dart';
 import '../services/telemetry_service.dart';
 import '../theme/app_theme.dart';
 import 'calculator_tab.dart';
@@ -27,6 +29,7 @@ class _MainScreenState extends State<MainScreen> {
   String? _chatStepContext;
   String? _chatInitialQuestion;
   int? _conductorHighlightStep;
+  StreamSubscription<String>? _pushTapSub;
 
   @override
   void initState() {
@@ -34,9 +37,15 @@ class _MainScreenState extends State<MainScreen> {
     _selectedTab = widget.initialTab;
     _mountedTabs = List<bool>.generate(5, (i) => i == _selectedTab);
     _locale.addListener(_onLocaleChanged);
+    _pushTapSub = LocalPushService().onNotificationTap.listen(_handlePushPayload);
     TelemetryService().trackEvent('app_main_opened');
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final pendingPayload = LocalPushService().takePendingTapPayload();
+      if (pendingPayload != null && mounted) {
+        _handlePushPayload(pendingPayload);
+      }
       await LocalPushService().requestPermissions();
+      await LocalPushService().ensureActiveCampaignScheduled();
       await FcmService().init();
       LocaleService().syncLeadStatusFromServer();
     });
@@ -44,8 +53,31 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   void dispose() {
+    _pushTapSub?.cancel();
     _locale.removeListener(_onLocaleChanged);
     super.dispose();
+  }
+
+  void _handlePushPayload(String payload) {
+    if (!mounted) return;
+    switch (payload) {
+      case 'resume_cabinet':
+        RegistrationHelper.startRegistration(context, resumeCabinet: true);
+        break;
+      case 'open_roadmap':
+        _openConductor();
+        break;
+      case 'open_curator':
+        _openAssistant();
+        break;
+      case 'open_calculator':
+        _selectTab(2);
+        break;
+      case 'open_home':
+      default:
+        _selectTab(0);
+        break;
+    }
   }
 
   void _onLocaleChanged() {

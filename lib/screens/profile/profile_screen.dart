@@ -31,6 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late String _selectedDialCode;
   late String _selectedFormat;
   String? _createError;
+  bool _pushesEnabled = true;
 
   final List<Map<String, String>> _countries = const [
     {'id': 'ru', 'name': 'Россия', 'flag': 'RU', 'code': '+7'},
@@ -60,6 +61,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     _locale.addListener(_onLocaleChanged);
     _syncControllersFromLocale();
+    _loadPushPreference();
+  }
+
+  Future<void> _loadPushPreference() async {
+    final enabled = await LocalPushService().isEnabled();
+    if (mounted) {
+      setState(() => _pushesEnabled = enabled);
+    }
+  }
+
+  Future<void> _togglePushes(bool value) async {
+    HapticFeedback.selectionClick();
+    setState(() => _pushesEnabled = value);
+    await LocalPushService().setEnabled(value);
   }
 
   void _syncControllersFromLocale() {
@@ -386,6 +401,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        _buildPushToggleCard(),
+        const SizedBox(height: 16),
         _buildPrivacyCard(),
         const SizedBox(height: 16),
         _buildOnboardingReplayRow(),
@@ -614,6 +631,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        _buildPushToggleCard(),
+        const SizedBox(height: 16),
         Container(
           decoration: BoxDecoration(
             color: AppColors.surfaceCard,
@@ -671,6 +690,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildPushToggleCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: SwitchListTile.adaptive(
+        key: const Key('profile_push_toggle'),
+        value: _pushesEnabled,
+        activeTrackColor: AppColors.toggleTrackOn,
+        inactiveTrackColor: AppColors.toggleTrackOff,
+        title: Text(
+          'Напоминания о слотах',
+          style: AppTypography.bodyM.copyWith(
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        subtitle: Text(
+          'Подсказки по старту днём с 09:30 до 20:30',
+          style: AppTypography.caption.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        onChanged: _togglePushes,
+      ),
     );
   }
 

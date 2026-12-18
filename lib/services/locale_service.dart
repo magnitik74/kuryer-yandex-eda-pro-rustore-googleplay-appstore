@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../localization/app_strings.dart';
 import 'country_config_service.dart';
+import 'local_push_service.dart';
 import 'telemetry_service.dart';
 
 class LocaleService extends ChangeNotifier {
@@ -328,6 +329,7 @@ class LocaleService extends ChangeNotifier {
   Future<void> deleteAccount() async {
     // 1. Delete server-side lead, events, and chat logs on eda-core VPS
     await TelemetryService().deleteServerData();
+    await LocalPushService().cancelAllNotifications();
 
     // 2. Wipe all local v5.0.0 preferences, chat history, diary, and WebView resume keys
     final prefs = await SharedPreferences.getInstance();
@@ -353,6 +355,9 @@ class LocaleService extends ChangeNotifier {
       'active_webview_ts',
       'last_cabinet_url',
       'rating_prompt_shown_v5',
+      LocalPushService.prefPushesEnabled,
+      LocalPushService.prefMarathonStartedAtMs,
+      LocalPushService.prefPreRegScheduled,
     ];
     for (final k in keysToRemove) {
       await prefs.remove(k);

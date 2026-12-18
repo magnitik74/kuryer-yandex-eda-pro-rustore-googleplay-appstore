@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../services/country_config_service.dart';
+import '../../services/local_push_service.dart';
 import '../../services/locale_service.dart';
 import '../../services/rating_service.dart';
 import '../../services/registration_helper.dart';
@@ -112,6 +113,7 @@ class _RoadmapTabState extends State<RoadmapTab> {
     final before = _locale.totalOrders;
     _locale.addDiaryOrders(count);
     final after = before + count;
+    LocalPushService().stopIfCdTargetReached(after);
     TelemetryService().trackEvent('diary_orders_added', {'delta': count, 'total': after});
     if ((before < 5 && after >= 5) || (before < 25 && after >= 25)) {
       RatingService().requestVictoryReview(
