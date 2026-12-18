@@ -1,7 +1,7 @@
 name: fast_courier_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 5.1.0+97
+version: 5.2.0+98
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
