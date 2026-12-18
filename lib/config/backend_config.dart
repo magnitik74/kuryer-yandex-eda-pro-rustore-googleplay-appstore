@@ -1,5 +1,5 @@
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 /// Centralized runtime configuration for eda-core VPS, store isolation, and telemetry SDKs.
 class BackendConfig {
@@ -7,8 +7,16 @@ class BackendConfig {
 
   static const String _envStore = String.fromEnvironment('STORE', defaultValue: '');
 
+  /// Test-only override to verify all store flavors (rustore / googleplay / appstore) in unit tests.
+  @visibleForTesting
+  static String? debugStoreOverride;
+
   /// Active distribution store: 'rustore', 'googleplay', or 'appstore'.
   static String get store {
+    final override = debugStoreOverride;
+    if (override == 'rustore' || override == 'googleplay' || override == 'appstore') {
+      return override!;
+    }
     if (_envStore == 'rustore' || _envStore == 'googleplay' || _envStore == 'appstore') {
       return _envStore;
     }

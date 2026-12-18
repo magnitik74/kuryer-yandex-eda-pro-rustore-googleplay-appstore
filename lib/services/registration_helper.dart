@@ -119,21 +119,14 @@ class RegistrationHelper {
       }
 
       // If resuming an active Yandex cabinet session for the same country domain, restore last URL
-      if (resumeCabinet && testValue == 0) {
-        final savedCabinet = prefs.getString('last_cabinet_url') ?? '';
-        if (savedCabinet.isNotEmpty) {
-          try {
-            final savedUri = Uri.parse(savedCabinet);
-            final expectedHost = Uri.parse(url).host;
-            if (savedUri.scheme == 'https' && savedUri.host == expectedHost) {
-              url = savedCabinet;
-            }
-          } catch (_) {}
-        }
-      }
+      url = resolveCabinetResumeUrl(
+        baseUrl: url,
+        savedCabinetUrl: prefs.getString('last_cabinet_url') ?? '',
+        resumeCabinet: resumeCabinet && testValue == 0,
+      );
 
       // Append UI language matching reg.eda.yandex.* supported locales
-      url = _appendLangParam(url, LocaleService().currentLang);
+      url = appendLangParam(url, LocaleService().currentLang);
 
       if (kIsWeb) {
         await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -158,7 +151,25 @@ class RegistrationHelper {
     }
   }
 
-  static String _appendLangParam(String rawUrl, String appLang) {
+  /// Resumes a saved Yandex cabinet URL strictly if HTTPS and matching the target country host.
+  static String resolveCabinetResumeUrl({
+    required String baseUrl,
+    required String savedCabinetUrl,
+    required bool resumeCabinet,
+  }) {
+    if (!resumeCabinet || savedCabinetUrl.trim().isEmpty) return baseUrl;
+    try {
+      final savedUri = Uri.parse(savedCabinetUrl.trim());
+      final expectedHost = Uri.parse(baseUrl).host;
+      if (savedUri.scheme == 'https' && expectedHost.isNotEmpty && savedUri.host == expectedHost) {
+        return savedCabinetUrl.trim();
+      }
+    } catch (_) {}
+    return baseUrl;
+  }
+
+  /// Appends UI `lang` query parameter without overwriting `utm_campaign` or existing `lang`.
+  static String appendLangParam(String rawUrl, String appLang) {
     try {
       final uri = Uri.parse(rawUrl);
       final mapped = switch (appLang.toLowerCase()) {

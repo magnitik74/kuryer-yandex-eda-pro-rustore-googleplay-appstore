@@ -1,4 +1,12 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
+
+Write-Host "=== Pre-build Check 1: Flutter Analyze ==="
+& "D:\src\flutter\bin\flutter.bat" analyze --no-fatal-infos
+if ($LASTEXITCODE -ne 0) { throw "Flutter analyze failed — build cancelled" }
+
+Write-Host "=== Pre-build Check 2: Flutter Unit & Compliance Tests ==="
+& "D:\src\flutter\bin\flutter.bat" test
+if ($LASTEXITCODE -ne 0) { throw "Flutter tests failed — build cancelled" }
 
 Write-Host "=== Building RuStore APK ==="
 & "D:\src\flutter\bin\flutter.bat" build apk --release --flavor rustore -t lib/main_rustore.dart --dart-define=STORE=rustore --obfuscate --split-debug-info=build/debug-info/rustore

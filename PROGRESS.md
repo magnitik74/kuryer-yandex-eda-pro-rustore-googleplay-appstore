@@ -37,9 +37,41 @@
 
 ---
 
-## 3. План дальнейшего развития (`v5.2+`)
+## 3. Внедрение `v5.2` (статус реализации)
 
-1. **Сквозная аналитика ЦД-20:** боевой `utm_mode = per_lead` на `eda-core` и склейка статусов/CSV из `partners-app.yandex.ru`.
-2. **Телеметрия и возврат пользователей:** ключи MyTracker, RuStore Push, Tracer и сервисный JSON для FCM (авто-пуши бросившим регистрацию).
-3. **iOS / App Store (`v5.1`):** сборка и релиз `.ipa` из единой Flutter-базы (после этого можно архивировать отдельный Swift-проект `Yeda_ios`).
-4. **Автотесты критической воронки:** покрыть в `test/` Review Gate (изоляция сторов), калькулятор и SMS/WebView-сценарии.
+### 3.1. Сквозная аналитика ЦД-20 (`utm_mode = per_lead`) — ✅ БАЗА ГОТОВА И ПРОВЕРЕНА
+- **Склейка по `UTM campaign` (`Eda_rs_<6hex>` / `Eda_gp_<6hex>` / `Eda_as_<6hex>`):**
+  - Обновлён `/var/www/eda-core/api/csv_importer.js`: добавлена защита от перезаписи лучшего статуса дублями (`Активный > Оформлен > Приглашен в Хаб > Создан > Не лид`, `max(orders_count)`), ФИО и дата рождения полностью игнорируются (ФЗ-152).
+  - Выполнен боевой импорт `leads_report_from_2026-12-14_to_2026-12-18_*.csv` (89 строк): **8 из 15 живых лидов приложения** (`11` строк с дублями) склеились со статусом партнёрки (`Создан`, `days_left=17..20`, города РФ; у 5 из них уже есть `fcm_token`).
+  - Добавлен скрипт быстрой загрузки будущих выгрузок из `Загрузок`: `scripts/push-partner-csv.ps1`.
+- **Осталось в `3.1`:** S2S-постбэки конверсий (`Создан` / 1-й заказ / ЦД-20) в AppMetrica / MyTracker (после получения `MYTRACKER_SDK_KEY`).
+
+### 3.2. Телеметрия, Crash-мониторинг и возврат бросивших воронку — 🟡 СЕРВЕР ГОТОВ, ЖДЁТ КЛЮЧИ
+- **Серверный движок возвратных пушей (`eda-core` — ✅ РАЗВЁРНУТ):**
+  - В SQLite добавлена таблица `push_jobs` (с каскадной очисткой в `DELETE /v1/lead`).
+  - В `/var/www/eda-core/api/push_engine.js` реализованы zero-dependency отправщики **FCM HTTP v1** (`/var/www/eda-core/secrets/firebase-service-account.json`) и **RuStore Push REST** (`RUSTORE_PUSH_PROJECT_ID` + `RUSTORE_PUSH_SERVICE_TOKEN`), тихие часы `21:00–10:00` МСК, антиспам-лимит ≤ 2 пуша на лида, дедупликация правил, автоочистка `UNREGISTERED` токенов и 15-минутный фоновый воркер.
+  - Добавлены админ-эндпоинты `GET /v1/admin/push-status` и `POST /v1/admin/push-dispatch` (`dry_run` подтвердил **6 живых лидов** с `fcm_token`, готовых к отправке сразу после загрузки Firebase JSON).
+- **Осталось в `3.2` (нужны ключи от владельца):**
+  - Положить Firebase Service Account JSON (`courier-f5652`) на VPS в `/var/www/eda-core/secrets/firebase-service-account.json` → серверные FCM-пуши заработают автоматически.
+  - Подключить `ru.rustore.sdk:pushclient` (строго в `rustoreImplementation` + `src/rustore/`), `MyTracker` (в **оба стора**: `rustore` + `googleplay`, с синхронизацией `AD_ID` / Data Safety) и опционально `Tracer` (`rustore`) после получения ключей.
+
+### 3.3. iOS / App Store (`v5.1`) — ⏳ В ПЛАНЕ
+- Сборка и релиз `.ipa` (`STORE=appstore`, `main_appstore.dart`) из единой Flutter-базы с последующей архивацией отдельного Swift-проекта `Yeda_ios`.
+
+### 3.4. Review Gate + Автотесты критической воронки и CI-гейт — ✅ ВЫПОЛНЕНО
+- **Review Gate (`lib/services/rating_service.dart`):** возвращён обязательный кастомный диалог со звёздами по `.agents/AGENTS.md` (`1–3★` → фидбек Firestore/`eda-core` без открытия стора, `4–5★` → строго изолированный нативный SDK своего стора: `review_rustore.dart` / `review_googleplay.dart` / `review_appstore.dart` + кулдаун 30 дней).
+- **Автотесты (`test/`):**
+  - `test/store_isolation_and_rating_test.dart` — виджет- и юнит-тесты Review Gate, 30-дневного кулдауна, моков `StoreBridge` и статический аудит `build.gradle` / Kotlin source sets (`0` RuStore SDK вне `rustore`).
+  - `test/calculator_test.dart` — выделен чистый `lib/services/income_calculator_engine.dart`, покрыты 5 стран СНГ, 3 вида транспорта, бонус `+10%`, потолок `250 000 ₽` для Авто РФ.
+  - `test/funnel_sms_webview_test.dart` — контрактные тесты `TelemetryService` (`MockClient`), `RegistrationHelper` (сохранение `utm_campaign`, `lang`, доменная защита `resumeCabinet`, `DELETE /v1/lead`) и `SmsConsentService` (`MethodChannel` + OTP JS).
+- **Предсборочный гейт:** `flutter analyze` + `flutter test` прописаны как блокирующий шаг в `build_releases.ps1` и `.github/workflows/build-android.yml`.
+
+---
+
+## 4. Перспективное развитие (`v5.3+` — наметка)
+
+1. **Живой трекер ЦД-20 в интерфейсе:** динамический прогресс-бар заказов и оставшихся дней до бонуса на Главной и во вкладке «Мой путь» по данным `/v1/lead/status` + контекстные подсказки Помощника под текущий шаг кандидата.
+2. **Серверные A/B-тесты конверсии без релиза в сторах:** управление текстами офферов и акцентами первого экрана через `/v1/config` (`eda-core`) с замером сквозного CR до `phone_verified` и `cd20_completed` (без добавления лишних кликов перед CTA).
+3. **Динамическая сетка ставок по городам:** обновление часовых ставок и сезонных коэффициентов городов в калькуляторе с `eda-core` (с мгновенным офлайн-фоллбэком на `assets/country_config/*.json`).
+4. **Таргетированный RAG-куратор v2:** фильтрация ответов БЗ `eda-core` (SQLite FTS5) по связке `страна + гражданство (РФ/ЕАЭС/СНГ) + транспорт` и автопополнение базы частыми вопросами кандидатов.
+5. **Лёгкая админ-панель воронки на `eda-core`:** защищённая сводка конверсии по сторам (RuStore / Google Play / App Store), статуса импорта CSV партнёрки и эффективности возвратных пушей.

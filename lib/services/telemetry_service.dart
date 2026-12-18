@@ -24,6 +24,40 @@ class TelemetryService {
   bool _appMetricaReady = false;
   bool _initialized = false;
 
+  @visibleForTesting
+  http.Client? httpClientOverride;
+
+  @visibleForTesting
+  bool disableThirdPartySdkInTests = false;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _deviceId = '';
+    _leadId = '';
+    _appMetricaReady = false;
+    _initialized = false;
+    httpClientOverride = null;
+    disableThirdPartySdkInTests = false;
+  }
+
+  Future<http.Response> _post(Uri uri, {Map<String, String>? headers, Object? body}) {
+    final client = httpClientOverride;
+    if (client != null) return client.post(uri, headers: headers, body: body);
+    return http.post(uri, headers: headers, body: body);
+  }
+
+  Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) {
+    final client = httpClientOverride;
+    if (client != null) return client.get(uri, headers: headers);
+    return http.get(uri, headers: headers);
+  }
+
+  Future<http.Response> _delete(Uri uri, {Map<String, String>? headers, Object? body}) {
+    final client = httpClientOverride;
+    if (client != null) return client.delete(uri, headers: headers, body: body);
+    return http.delete(uri, headers: headers, body: body);
+  }
+
   String get deviceId => _deviceId;
   String get leadId => _leadId;
 
@@ -45,7 +79,7 @@ class TelemetryService {
       }
       _leadId = prefs.getString(_prefLeadId) ?? '';
 
-      if (!kIsWeb && BackendConfig.appMetricaApiKey.isNotEmpty) {
+      if (!kIsWeb && !disableThirdPartySdkInTests && BackendConfig.appMetricaApiKey.isNotEmpty) {
         try {
           await AppMetrica.activate(
             AppMetricaConfig(
@@ -59,7 +93,7 @@ class TelemetryService {
         }
       }
 
-      if (!kIsWeb && (prefs.getString(_prefInstallReferrer) ?? '').isEmpty) {
+      if (!kIsWeb && !disableThirdPartySdkInTests && (prefs.getString(_prefInstallReferrer) ?? '').isEmpty) {
         final referrer = await StoreBridge().getInstallReferrer();
         if (referrer != null && referrer.isNotEmpty) {
           await prefs.setString(_prefInstallReferrer, referrer);
@@ -88,7 +122,7 @@ class TelemetryService {
         if (entry.value != null) entry.key: entry.value!,
     };
 
-    if (!kIsWeb) {
+    if (!kIsWeb && !disableThirdPartySdkInTests) {
       try {
         await FirebaseAnalytics.instance.logEvent(
           name: eventName,
@@ -106,8 +140,7 @@ class TelemetryService {
     // Fire-and-forget to eda-core collector
     try {
       final uri = Uri.parse('${BackendConfig.edaCoreBaseUrl}/v1/events');
-      await http
-          .post(
+      await _post(
             uri,
             headers: _authHeaders,
             body: jsonEncode({
@@ -127,8 +160,7 @@ class TelemetryService {
     await init();
     try {
       final uri = Uri.parse('${BackendConfig.edaCoreBaseUrl}/v1/lead/init');
-      final res = await http
-          .post(
+      final res = await _post(
             uri,
             headers: _authHeaders,
             body: jsonEncode({
@@ -166,8 +198,7 @@ class TelemetryService {
     if (_leadId.isEmpty) return;
     try {
       final uri = Uri.parse('${BackendConfig.edaCoreBaseUrl}/v1/lead/progress');
-      await http
-          .post(
+      await _post(
             uri,
             headers: _authHeaders,
             body: jsonEncode({
@@ -200,8 +231,7 @@ class TelemetryService {
             if (lId.isNotEmpty) 'lead_id': lId,
           },
         );
-        final res = await http
-            .delete(
+        final res = await _delete(
               uri,
               headers: _authHeaders,
               body: jsonEncode({
@@ -236,7 +266,7 @@ class TelemetryService {
           if (_deviceId.isNotEmpty) 'device_id': _deviceId,
         },
       );
-      final res = await http.get(uri, headers: _authHeaders).timeout(const Duration(seconds: 3));
+      final res = await _get(uri, headers: _authHeaders).timeout(const Duration(seconds: 3));
       if (res.statusCode == 200) {
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       }
@@ -252,7 +282,7 @@ class TelemetryService {
       final uri = Uri.parse(
         '${BackendConfig.edaCoreBaseUrl}/v1/config?store=${BackendConfig.store}&country=$country',
       );
-      final res = await http.get(uri).timeout(const Duration(seconds: 2));
+      final res = await _get(uri).timeout(const Duration(seconds: 2));
       if (res.statusCode == 200) {
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       }

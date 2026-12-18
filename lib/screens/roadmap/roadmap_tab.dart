@@ -114,7 +114,10 @@ class _RoadmapTabState extends State<RoadmapTab> {
     final after = before + count;
     TelemetryService().trackEvent('diary_orders_added', {'delta': count, 'total': after});
     if ((before < 5 && after >= 5) || (before < 25 && after >= 25)) {
-      RatingService().requestVictoryReview();
+      RatingService().requestVictoryReview(
+        context,
+        triggerSource: 'diary_milestone_$after',
+      );
     }
   }
 

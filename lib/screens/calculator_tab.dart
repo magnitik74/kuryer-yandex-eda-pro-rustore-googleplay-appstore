@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../services/income_calculator_engine.dart';
 import '../services/locale_service.dart';
 import '../services/registration_helper.dart';
 import '../theme/app_theme.dart';
@@ -40,13 +41,7 @@ class _IncomeCalculatorTabState extends State<IncomeCalculatorTab> with SingleTi
     'Бишкек',
   ];
 
-  final Map<String, Map<String, dynamic>> _rates = {
-    'ru': {'auto': 694, 'bike': 420, 'walk': 330, 'curr': '₽'},
-    'kz': {'auto': 4400, 'bike': 2800, 'walk': 2100, 'curr': '₸'},
-    'uz': {'auto': 58000, 'bike': 37000, 'walk': 28000, 'curr': 'UZS'},
-    'kg': {'auto': 580, 'bike': 370, 'walk': 280, 'curr': 'сом'},
-    'by': {'auto': 17, 'bike': 11, 'walk': 8, 'curr': 'BYN'},
-  };
+  final Map<String, Map<String, Object>> _rates = IncomeCalculatorEngine.rates;
 
   @override
   void initState() {
@@ -95,35 +90,19 @@ class _IncomeCalculatorTabState extends State<IncomeCalculatorTab> with SingleTi
   }
 
   int _getHourlyRate() {
-    final country = _locale.workCountry;
-    final data = _rates[country] ?? _rates['ru']!;
-    switch (_transportIndex) {
-      case 0:
-        return data['auto'] as int;
-      case 1:
-        return data['bike'] as int;
-      default:
-        return data['walk'] as int;
-    }
+    return IncomeCalculatorEngine.hourlyRate(
+      country: _locale.workCountry,
+      transportIndex: _transportIndex,
+    );
   }
 
   double _calculateTotalIncome() {
-    final rate = _getHourlyRate();
-    // 30 days per month: hoursPerWeek * (30 / 7)
-    double monthly = rate * _hoursPerWeek * (30.0 / 7.0);
-
-    if (_isFastBonus) {
-      monthly *= 1.10;
-    }
-
-    // Strict cap 250 000 ₽ for Auto in RF (12h/day * 7d = 84h/week)
-    if (_transportIndex == 0 && _locale.workCountry == 'ru') {
-      if (monthly > 250000.0) {
-        monthly = 250000.0;
-      }
-    }
-
-    return monthly;
+    return IncomeCalculatorEngine.calculateMonthlyIncome(
+      country: _locale.workCountry,
+      transportIndex: _transportIndex,
+      hoursPerWeek: _hoursPerWeek,
+      isFastBonus: _isFastBonus,
+    );
   }
 
   void _updateIncome({bool animate = true}) {
@@ -139,12 +118,7 @@ class _IncomeCalculatorTabState extends State<IncomeCalculatorTab> with SingleTi
     }
   }
 
-  String _formatNumber(int number) {
-    return number.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]} ',
-    );
-  }
+  String _formatNumber(int number) => IncomeCalculatorEngine.formatNumber(number);
 
   void _showCityPicker() {
     HapticFeedback.selectionClick();

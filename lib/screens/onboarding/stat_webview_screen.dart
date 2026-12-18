@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -112,45 +111,7 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
   /// Always paired with clipboard copy + visible banner fallback if page markup changes.
   Future<void> _injectSmsCodeIntoPage(String code) async {
     try {
-      final safeCode = jsonEncode(code);
-      await _controller?.runJavaScript('''
-        (function(code) {
-          function setNativeValue(el, val) {
-            var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-            if (setter) setter.call(el, val);
-            else el.value = val;
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-          var inputs = Array.from(document.querySelectorAll('input')).filter(function(el) {
-            var style = window.getComputedStyle(el);
-            return el.offsetParent !== null && style.visibility !== 'hidden' && !el.disabled && !el.readOnly &&
-              ['text', 'tel', 'number', 'password', ''].indexOf((el.type || '').toLowerCase()) !== -1;
-          });
-          // Case 1: OTP multi-box inputs (e.g. 4 or 6 single-char inputs)
-          var singleBoxes = inputs.filter(function(el) {
-            return el.maxLength === 1 || el.getAttribute('autocomplete') === 'one-time-code';
-          });
-          if (singleBoxes.length >= code.length && singleBoxes.length <= 6 && singleBoxes[0].maxLength === 1) {
-            for (var i = 0; i < code.length; i++) {
-              singleBoxes[i].focus();
-              setNativeValue(singleBoxes[i], code[i]);
-            }
-            return;
-          }
-          // Case 2: Explicit OTP / code input or focused input
-          var target = inputs.find(function(el) {
-            var ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-            var nm = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '')).toLowerCase();
-            return ac === 'one-time-code' || /code|otp|sms|код|смс/.test(nm);
-          }) || (document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null);
-          if (!target && inputs.length === 1) target = inputs[0];
-          if (target) {
-            target.focus();
-            setNativeValue(target, code);
-          }
-        })($safeCode);
-      ''');
+      await _controller?.runJavaScript(SmsConsentService.buildOtpInjectionJs(code));
     } catch (_) {}
   }
 
@@ -407,8 +368,11 @@ class _StatWebViewScreenState extends State<StatWebViewScreen>
 
     await _clearActiveUrl();
     if (_isOnDownloadQrStep && mounted) {
-      // Prompt native review only on genuine completion win
-      RatingService().requestVictoryReview();
+      // Prompt Review Gate only on genuine completion win
+      await RatingService().requestVictoryReview(
+        context,
+        triggerSource: 'webview_qr_complete',
+      );
     }
     if (mounted) {
       Navigator.of(context).pop(goToConductor);

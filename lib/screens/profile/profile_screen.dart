@@ -664,7 +664,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 ListTile(
                   title: const Text('Debug: Тест оценки'),
-                  onTap: () => RatingService().requestVictoryReview(),
+                  onTap: () => RatingService().showRating(context, triggerSource: 'profile_debug'),
                 ),
               ],
             ),
