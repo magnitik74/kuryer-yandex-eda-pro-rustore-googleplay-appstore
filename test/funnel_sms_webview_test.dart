@@ -126,9 +126,12 @@ void main() {
           return http.Response(jsonEncode({'ok': true}), 200);
         }
         if (req.url.path == '/v1/lead/status') {
-          return http.Response(
-            jsonEncode({'ok': true, 'lk_status': 'Создан', 'orders_count': 4, 'days_left': 16}),
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({'ok': true, 'lk_status': 'Создан', 'orders_count': 4, 'days_left': 16}),
+            ),
             200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
         if (req.method == 'DELETE' && req.url.path == '/v1/lead') {
