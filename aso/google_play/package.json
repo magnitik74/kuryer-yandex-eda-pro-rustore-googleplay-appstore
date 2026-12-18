@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@googleapis/androidpublisher": "^42.2.0",
+    "google-auth-library": "^11.2.0"
+  }
+}

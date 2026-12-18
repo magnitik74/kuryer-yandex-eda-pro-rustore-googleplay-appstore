@@ -53,3 +53,7 @@ release_builds/
 releases/
 /android/build/
 
+
+# Node dependencies (ASO tools)
+node_modules/
+

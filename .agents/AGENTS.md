@@ -1,47 +1,61 @@
-# Правила проекта и архитектура
+# Правила проекта и архитектура («Курьер PRO Еда» v5.1+)
 
-## Package Names
-- **Google Play and RuStore (Android):** fast.courier.job
+> Актуальный статус, релизы, VPS и ближайшие задачи всегда смотри в `PROGRESS.md`.
+> Дизайн-система: `docs/DESIGN_SYSTEM.md`. ASO-метаданные: `docs/aso_v5.0.0.md` и `aso/google_play/`.
 
-## Дизайн и Конверсия
-- Цель №1 — МАКСИМАЛЬНАЯ КОНВЕРСИЯ и доходимость до реферальной ссылки.
-- ЗАПРЕЩЕНО добавлять лишние клики или экраны перед целевой кнопкой.
-- Онбординги и прелендинги должны быть на одном экране.
+---
 
-## Архитектура оценки приложения (RatingService) — ОБЯЗАТЕЛЬНОЕ ПРАВИЛО
+## Идентификаторы и окружение
+- **Android (`applicationId`):** `fast.courier.job` (Google Play и RuStore)
+- **iOS (`bundleId`):** `com.fastjob.courier.pro.eat`
+- **Бэкенд:** `eda-core` на VPS `191.217.231.15` (`/var/www/eda-core`, порт `3010`, `https://eda.191.217.231.15.sslip.io`).
+  - Соседний сервис `ydostavka` (`/var/www/ydostavka`, порт `3000`) — **НЕ ТРОГАТЬ**.
+- **Тестовые APK на телефон:** раздача через `http://191.217.231.15:8088` (`/var/www/eda-core/dl/`).
 
-Оценка реализуется ТОЛЬКО через RatingService (lib/services/rating_service.dart).
+---
+
+## Дизайн и конверсия
+- Цель №1 — **максимальная конверсия** и доходимость до партнёрской регистрации и ЦД-20.
+- ЗАПРЕЩЕНО добавлять лишние клики, экраны или барьеры перед целевой кнопкой.
+- Строго соблюдать дизайн-систему `v5.1` (`docs/DESIGN_SYSTEM.md`): белый холст `#FFFFFF`, Bento-карточки `#F5F3EF`, локальный `GolosText` (без `google_fonts`), 0 системных эмодзи, без товарных знаков/спирали Яндекса (только нейтральное «Еда»).
+- Конверсионный блок на Главной должен оставаться доступным всегда; при возврате из СМС/фона WebView ЛК обязан сохранять сессию и cookies.
+
+---
+
+## Архитектура оценки приложения (`RatingService`) — ОБЯЗАТЕЛЬНОЕ ПРАВИЛО
+
+Оценка реализуется ТОЛЬКО через `RatingService` (`lib/services/rating_service.dart`).
 
 ### Логика (Review Gate):
 1. Сначала показываем СВОЙ кастомный диалог со звёздами (не нативный).
-2. Оценка 1-3 звезды -> тихо сохраняем в Firebase (коллекция ratings), показываем Спасибо, НЕ открываем стор.
-3. Оценка 4-5 звезд -> открываем НАТИВНОЕ окно стора.
+2. Оценка 1–3 звезды → тихо сохраняем в Firebase (коллекция `ratings`), показываем «Спасибо», **НЕ открываем стор**.
+3. Оценка 4–5 звёзд → открываем **НАТИВНОЕ** окно стора.
 
-### Нативные окна (изолированы по сборкам):
-- RuStore (STORE=rustore) -> строго `review_rustore.dart` (RustoreReviewClient)
-- Google Play (STORE=googleplay) -> строго `review_googleplay.dart` (InAppReview)
+### Изоляция сборок по сторам:
+- RuStore (`STORE=rustore` / `main_rustore.dart`) → строго `review_rustore.dart` (`RustoreReviewClient`).
+- Google Play (`STORE=googleplay` / `main_googleplay.dart`) → строго `review_googleplay.dart` (`InAppReview`), **0 RuStore SDK** в AAB.
+- App Store (`STORE=appstore` / `main_appstore.dart`) → строго `review_appstore.dart`.
 
 ### ЗАПРЕЩЕНО:
 - Вызывать нативный диалог оценки напрямую без кастомного диалога.
-- Отправлять оценки 1-3 в стор.
-- Смешивать вызовы отзывов: сборка RuStore никогда не должна вызывать Google Play, а Google Play никогда не должен вызывать RuStore.
+- Отправлять оценки 1–3 в стор.
+- Смешивать SDK/вызовы сторов: сборка RuStore никогда не вызывает Google Play, а сборка Google Play никогда не включает и не вызывает RuStore.
 
-## Сборка Релизов (Build Outputs)
-- Всегда собирайте 2 варианта для Android: `.apk` (для RuStore) и `.aab` (для Google Play).
-- Сборка выполняется скриптом `build_releases.ps1`.
-- Итоговые файлы раскладываются по изолированным папкам в корне:
-  - `releases\RuStore\fast_courier_rustore.apk`
-  - `releases\GooglePlay\fast_courier_googleplay.aab`
+---
 
-## Управление Firebase (Прямой доступ через Service Account)
-Агент может управлять Firebase проектом `courier-f5652` напрямую через скрипт `D:\projects\tools\firebase_manager\manage_firebase.js`:
-- Посмотреть статус модерации и ссылки:
-  `node D:\projects\tools\firebase_manager\manage_firebase.js status`
-- Переключить режим Google Play (0 - рефералки, 1 - модерация):
-  `node D:\projects\tools\firebase_manager\manage_firebase.js set-googleplay 0` (или 1)
-- Переключить режим RuStore:
-  `node D:\projects\tools\firebase_manager\manage_firebase.js set-rustore 0` (или 1)
-- Изменить любое поле в `testAdmin/showTest`:
-  `node D:\projects\tools\firebase_manager\manage_firebase.js set <fieldName> <value>`
+## Сборка релизов (Build Outputs)
+- Основные релизы собираются в GitHub Actions (`.github/workflows/build-android.yml`, `build-ios.yml`) или локально через Flutter flavors.
+- Итоговые актуальные файлы хранятся строго в `releases/`:
+  - `releases/RuStore/app-rustore-release.apk` — **1 универсальный ARM APK** (`arm64-v8a` + `armeabi-v7a`, без `x86`/`x86_64`, ~19 МБ).
+  - `releases/GooglePlay/app-googleplay-release.aab` — Google Play AAB (0 RuStore SDK, 0 `x86`/`x86_64`, 16 KB page alignment, ~21 МБ).
+  - `releases/StoreScreenshots/` — актуальные скриншоты сторов.
+- Секреты (`deliveryKey.bin`, `android/app/key.jks`, `.env`, `key.properties`) **никогда не коммитить** в Git.
 
+---
 
+## Управление Firebase (`courier-f5652`)
+Прямое управление через Service Account (`D:\projects\tools\firebase_manager\manage_firebase.js`):
+- Статус модерации и ссылки: `node D:\projects\tools\firebase_manager\manage_firebase.js status`
+- Режим Google Play (`0` — рефералки, `1` — модерация): `node D:\projects\tools\firebase_manager\manage_firebase.js set-googleplay 0`
+- Режим RuStore: `node D:\projects\tools\firebase_manager\manage_firebase.js set-rustore 0`
+- Изменить поле в `testAdmin/showTest`: `node D:\projects\tools\firebase_manager\manage_firebase.js set <fieldName> <value>`
